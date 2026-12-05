@@ -41,7 +41,7 @@ enum AppLanguage {
 
     // порядок значений как в supported
     static let translations: [String: [String]] = [
-        "app.name": ["PS", "PS", "PS", "PS", "PS", "PS", "PS", "PS", "PS", "PS"],
+        "app.name": ["NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS"],
         "add": ["Добавить", "Add", "Añadir", "Ajouter", "Hinzufügen", "Aggiungi", "Adicionar", "添加", "追加", "إضافة"],
         "alert.ok": ["ОК", "OK", "OK", "OK", "OK", "OK", "OK", "好", "OK", "حسنًا"],
         "app.error": ["Внимание", "Notice", "Aviso", "Attention", "Hinweis", "Avviso", "Aviso", "提示", "お知らせ", "تنبيه"],

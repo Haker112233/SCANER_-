@@ -2112,6 +2112,16 @@ struct HomeView: View {
                     }
             }
         }
+        .scrollContentBackground(files.isEmpty && query.isEmpty ? .hidden : .visible)
+        .background {
+            if files.isEmpty && query.isEmpty { Color.black }
+        }
+        .overlay {
+            if files.isEmpty && query.isEmpty {
+                EmptyLibraryBrand()
+                    .allowsHitTesting(false)
+            }
+        }
         .onPreferenceChange(FileRowFramesKey.self) { rowFrames = $0 }
         .overlay {
             FileSweepGesture(enabled: selecting && !working && !merging,
@@ -4307,5 +4317,61 @@ private struct DialTicks: Shape {
             path.addLine(to: CGPoint(x: center.x + cos(radians) * (radius - length), y: center.y + sin(radians) * (radius - length)))
         }
         return path
+    }
+}
+
+
+/// Vector text stays crisp at every display scale; no bitmap splash or extra launch delay.
+private struct EmptyLibraryBrand: View {
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            brand(spacious: true)
+            brand(spacious: false)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func brand(spacious: Bool) -> some View {
+        VStack(spacing: spacious ? 24 : 12) {
+            Image(systemName: "doc.viewfinder")
+                .font(.system(size: spacious ? 38 : 26, weight: .ultraLight))
+                .foregroundStyle(.white.opacity(0.65))
+                .accessibilityHidden(true)
+            VStack(spacing: 12) {
+                Text("NPS")
+                    .font(.system(size: spacious ? 64 : 44, weight: .bold, design: .rounded))
+                    .tracking(9)
+                    .padding(.leading, 9)
+                Text("Надёжный Простой Сканер")
+                    .font(.system(size: spacious ? 19 : 16, weight: .medium))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Rectangle()
+                .fill(LinearGradient(colors: [.clear, .white.opacity(0.4), .clear],
+                                     startPoint: .leading, endPoint: .trailing))
+                .frame(width: 180, height: 1)
+                .padding(.vertical, spacious ? 4 : 0)
+                .accessibilityHidden(true)
+            VStack(spacing: 8) {
+                Text("DEVELOPED BY")
+                    .font(.system(size: 10, weight: .medium)).tracking(3)
+                    .foregroundStyle(.white.opacity(0.5))
+                Text("Hizenberg")
+                    .font(.system(size: spacious ? 23 : 19, weight: .semibold, design: .rounded))
+                    .tracking(1)
+            }
+            Text("Надёжность. Простота. Удобство.")
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(.white.opacity(0.6))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 28)
+        .padding(.vertical, spacious ? 32 : 12)
+        .frame(maxWidth: 420)
     }
 }

@@ -170,6 +170,9 @@ enum AppLanguage {
         "compress.fail": ["Не получилось сжать PDF.", "Could not compress PDF.", "No se pudo comprimir.", "Échec de la compression.", "Komprimieren fehlgeschlagen.", "Compressione non riuscita.", "Falha ao compactar.", "无法压缩。", "圧縮できません。", "تعذّر الضغط."],
         "compress.small": ["Файл уже компактный.", "The file is already small.", "El archivo ya es pequeño.", "Le fichier est déjà compact.", "Datei ist bereits klein.", "Il file è già compatto.", "O arquivo já é pequeno.", "文件已经很小。", "すでに十分小さいです。", "الملف صغير بالفعل."],
         "compress.ok": ["Готово: было %@, стало %@.", "Done: %@ → %@.", "Listo: %@ → %@.", "Terminé : %@ → %@.", "Fertig: %@ → %@.", "Fatto: %@ → %@.", "Pronto: %@ → %@.", "完成：%@ → %@。", "完了：%@ → %@。", "تم: %@ ← %@."],
+        "pages.drag.hint": ["Удерживай лист: перетащи для порядка или в корзину", "Hold a page: move to reorder or drop in the bin", "Mantén una página: muévela o arrástrala a la papelera", "Maintenez une page pour la déplacer ou la supprimer", "Seite halten: verschieben oder in den Papierkorb ziehen", "Tieni premuta una pagina: sposta o trascina nel cestino", "Segure a página para mover ou arrastar à lixeira", "长按页面以排序或拖入废纸篓", "ページを長押しして並べ替え・ゴミ箱へ移動", "اضغط مطولًا لترتيب الصفحة أو سحبها إلى السلة"],
+        "pages.move.before": ["На одну страницу раньше", "Move one page earlier", "Mover una página antes", "Déplacer avant", "Eine Seite nach vorne", "Sposta una pagina prima", "Mover uma página antes", "前移一页", "1ページ前へ", "نقل صفحة للخلف"],
+        "pages.move.after": ["На одну страницу позже", "Move one page later", "Mover una página después", "Déplacer après", "Eine Seite nach hinten", "Sposta una pagina dopo", "Mover uma página depois", "后移一页", "1ページ後へ", "نقل صفحة للأمام"],
         "auth.reason": ["Доступ к твоим документам", "Access to your documents", "Acceso a tus documentos", "Accès à vos documents", "Zugriff auf deine Dokumente", "Accesso ai tuoi documenti", "Acesso aos seus documentos", "访问你的文档", "書類へのアクセス", "الوصول إلى مستنداتك"]
     ]
 }
@@ -1411,6 +1414,10 @@ struct HomeView: View {
     @State private var selected: Set<URL> = []
     @State private var deletingSelected = false
     @State private var fileError: String?
+    @State private var rowFrames: [URL: CGRect] = [:]
+    @State private var sweepAnchor: Int?
+    @State private var sweepBase: Set<URL> = []
+    @State private var sweepAdds = true
 
     @State private var texts: [URL: String] = [:]
     @State private var indexing = false
@@ -1472,7 +1479,6 @@ struct HomeView: View {
         NavigationStack {
             homeContent
         }
-        .id(appLanguage)
     }
 
     private var homeStage1: some View {
@@ -1583,8 +1589,30 @@ struct HomeView: View {
             if indexing { ProgressView(AppLanguage.text("read.docs")) }
             ForEach(shown, id: \.self) { url in
                 row(url)
+                    .background {
+                        GeometryReader { geometry in
+                            Color.clear.preference(key: FileRowFramesKey.self,
+                                                   value: [url: geometry.frame(in: .global)])
+                        }
+                    }
             }
         }
+        .onPreferenceChange(FileRowFramesKey.self) { rowFrames = $0 }
+        .overlay {
+            FileSweepGesture(enabled: selecting && !working && !merging,
+                             canBegin: { point in rowFrames.values.contains { $0.contains(point) } },
+                             canBeginVertical: { point in
+                                 rowFrames.values.contains { rect in
+                                     rect.contains(point) && (AppLanguage.current == "ar"
+                                         ? point.x > rect.maxX - 48 : point.x < rect.minX + 48)
+                                 }
+                             },
+                             changed: updateSweep,
+                             ended: { sweepAnchor = nil; sweepBase = [] })
+                .allowsHitTesting(false)
+        }
+        .onChange(of: selecting) { _, _ in sweepAnchor = nil; sweepBase = [] }
+        .onChange(of: query) { _, _ in sweepAnchor = nil; sweepBase = [] }
     }
 
     @ToolbarContentBuilder
@@ -1736,6 +1764,25 @@ struct HomeView: View {
         selecting = false
         reload()
         if failures > 0 { fileError = AppLanguage.format("delete.fail.n", failures) }
+    }
+
+    /// Baseline + contiguous range: crossing a row twice never toggles it twice.
+    private func updateSweep(_ point: CGPoint, _ beginning: Bool) {
+        guard selecting, !shown.isEmpty else { return }
+        let visible = shown.enumerated().compactMap { index, url -> (Int, CGRect)? in
+            guard let rect = rowFrames[url], rect.height > 0 else { return nil }
+            return (index, rect)
+        }
+        guard let hit = visible.min(by: { abs($0.1.midY - point.y) < abs($1.1.midY - point.y) }) else { return }
+        let index = hit.0
+        if beginning || sweepAnchor == nil {
+            sweepAnchor = index
+            sweepBase = selected
+            sweepAdds = !selected.contains(shown[index])
+        }
+        guard let start = sweepAnchor, shown.indices.contains(start) else { return }
+        let range = Set(shown[min(start, index)...max(start, index)])
+        selected = sweepAdds ? sweepBase.union(range) : sweepBase.subtracting(range)
     }
 
     func toggle(_ url: URL) {
@@ -2040,16 +2087,13 @@ struct DocumentView: View {
                     if thumbnailsVisible {
                         PageFilmstrip(pages: pageList,
                                       currentIndex: currentPageIndex,
-                                      selected: $selectedPages,
+                                      enabled: !working,
                                       open: { index in
                                           if let page = holder.view.document?.page(at: index) { holder.view.go(to: page) }
                                       },
                                       reorder: { reorder($0) },
-                                      delete: { requestDelete($0) },
-                                      edit: { editPage($0) },
-                                      rotate: { rotate($0) },
-                                      duplicate: { duplicate($0) },
-                                      deleteSelected: { deleteSelectedConfirmation = true })
+                                      delete: { remove($0) })
+                            .frame(height: 166)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
@@ -2158,6 +2202,18 @@ struct DocumentView: View {
     private var documentToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { homeButton }
         ToolbarItem(placement: .principal) { titleButton }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button(action: recognize) {
+                Image(systemName: "text.viewfinder")
+            }
+            .accessibilityLabel(AppLanguage.text("recognize"))
+            .disabled(working || pageList.isEmpty)
+            ShareLink(item: activeURL) {
+                Image(systemName: "square.and.arrow.up")
+            }
+            .accessibilityLabel(AppLanguage.text("export"))
+            .disabled(working || pageList.isEmpty)
+        }
     }
 
     private var homeButton: some View {
@@ -2191,22 +2247,20 @@ struct DocumentView: View {
                     editorTool(AppLanguage.text("add"), "photo.badge.plus")
                 }
                 editorButton(AppLanguage.text("scan"), "doc.viewfinder") { scanning = true }
+                editorButton(AppLanguage.text("crop.page"), "crop.rotate") {
+                    if let page = holder.view.currentPage { editPage(page) }
+                }
                 editorButton(AppLanguage.text("rotate"), "rotate.right") {
                     if let page = holder.view.currentPage { rotate(page) }
                 }
                 editorButton(AppLanguage.text("duplicate"), "plus.square.on.square") { duplicateCurrentPage() }
-                editorButton(AppLanguage.text("move"), "arrow.left.arrow.right") {
-                    showOrder = true
-                }
+                editorButton(AppLanguage.text("merge"), "doc.on.doc") { showMergePicker = true }
+                editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
+                editorButton(AppLanguage.text("find"), "magnifyingglass") { showSearch = true }
+                editorButton(AppLanguage.text("signature"), "signature") { signing = true }
                 editorButton(AppLanguage.text("delete"), "trash", destructive: true) {
                     if let page = holder.view.currentPage { requestDelete(page) }
                 }
-                editorButton(AppLanguage.text("merge"), "doc.on.doc") { showMergePicker = true }
-                editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
-                ShareLink(item: activeURL) { editorTool(AppLanguage.text("export"), "square.and.arrow.up") }
-                editorButton(AppLanguage.text("recognize"), "text.viewfinder") { recognize() }
-                editorButton(AppLanguage.text("find"), "magnifyingglass") { showSearch = true }
-                editorButton(AppLanguage.text("signature"), "signature") { signing = true }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -2327,7 +2381,9 @@ struct DocumentView: View {
     }
 
     func reorder(_ pages: [PDFPage]) {
-        guard let doc = holder.view.document, !pages.isEmpty, pages.count == doc.pageCount else { return }
+        guard let doc = holder.view.document, !pages.isEmpty, pages.count == doc.pageCount,
+              Set(pages.map(ObjectIdentifier.init)).count == doc.pageCount,
+              Set(pages.map(ObjectIdentifier.init)) == Set((0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(ObjectIdentifier.init)) else { return }
         let visiblePage = holder.view.currentPage
         let visiblePageID = visiblePage.map(ObjectIdentifier.init)
         while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
@@ -2630,100 +2686,368 @@ struct PageItem: Identifiable {
     let image: UIImage
 }
 
-/// Компактная горизонтальная лента страниц с выделением, удалением и перестановкой.
-struct PageFilmstrip: View {
+/// Native drag/drop filmstrip: a long hold lifts a page; no context menu is installed.
+struct PageFilmstrip: UIViewControllerRepresentable {
     let pages: [PDFPage]
     let currentIndex: Int
-    @Binding var selected: Set<ObjectIdentifier>
+    let enabled: Bool
     let open: (Int) -> Void
     let reorder: ([PDFPage]) -> Void
     let delete: (PDFPage) -> Void
-    let edit: (PDFPage) -> Void
-    let rotate: (PDFPage) -> Void
-    let duplicate: (PDFPage) -> Void
-    let deleteSelected: () -> Void
 
-    var body: some View {
-        VStack(spacing: 8) {
-            if !selected.isEmpty {
-                HStack(spacing: 16) {
-                    Text(String(format: AppLanguage.text("selected.count"), selected.count)).font(.caption.weight(.semibold))
-                    Spacer()
-                    Button(AppLanguage.text("done")) { selected.removeAll() }
-                    Button(role: .destructive, action: deleteSelected) {
-                        Label(AppLanguage.text("delete"), systemImage: "trash")
-                    }
-                }
-                .padding(.horizontal, 16)
-            }
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
-                            let identifier = ObjectIdentifier(page)
-                            VStack(spacing: 5) {
-                                PageThumbnail(page: page, rotation: page.rotation)
-                                    .frame(width: 70, height: 90)
-                                    .padding(3)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 9)
-                                            .fill(selected.contains(identifier) ? Color.mint.opacity(0.24) : Color.clear)
-                                    }
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 9)
-                                            .stroke(index == currentIndex ? Color.mint :
-                                                        selected.contains(identifier) ? Color.mint.opacity(0.8) : Color.white.opacity(0.12),
-                                                    lineWidth: index == currentIndex || selected.contains(identifier) ? 2 : 1)
-                                    }
-                                    .overlay(alignment: .topTrailing) {
-                                        if selected.contains(identifier) {
-                                            Image(systemName: "checkmark.circle.fill")
-                                                .font(.system(size: 17, weight: .bold))
-                                                .symbolRenderingMode(.palette)
-                                                .foregroundStyle(.white, .mint)
-                                                .offset(x: 5, y: -5)
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        if !selected.isEmpty {
-                                            toggle(identifier)
-                                        } else {
-                                            open(index)
-                                        }
-                                    }
-                                    .onLongPressGesture(minimumDuration: 0.32) {
-                                        toggle(identifier)
-                                    }
-                                    .contextMenu {
-                                        Button { open(index); edit(page) } label: { Label(AppLanguage.text("crop.page"), systemImage: "crop.rotate") }
-                                        Button { rotate(page) } label: { Label(AppLanguage.text("rotate"), systemImage: "rotate.right") }
-                                        Button { duplicate(page) } label: { Label(AppLanguage.text("duplicate"), systemImage: "plus.square.on.square") }
-                                        Button { delete(page) } label: { Label(AppLanguage.text("delete"), systemImage: "trash") }
-                                    }
-                                Text("\(index + 1)")
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(index == currentIndex ? Color.mint : Color.secondary)
-                            }
-                            .id(index)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 3)
-                }
-                .onChange(of: currentIndex) { _, index in
-                    withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(index, anchor: .center) }
-                }
-            }
-        }
-
+    func makeUIViewController(context: Context) -> PageStripController {
+        let controller = PageStripController()
+        controller.configure(self)
+        return controller
     }
-
-    private func toggle(_ identifier: ObjectIdentifier) {
-        if selected.contains(identifier) { selected.remove(identifier) }
-        else { selected.insert(identifier) }
+    func updateUIViewController(_ controller: PageStripController, context: Context) {
+        controller.configure(self)
     }
 }
+
+final class PageStripController: UIViewController, UICollectionViewDataSource,
+                                 UICollectionViewDelegate, UICollectionViewDragDelegate,
+                                 UICollectionViewDropDelegate, UIDropInteractionDelegate {
+    private var model: PageFilmstrip?
+    private var pages: [PDFPage] = []
+    private var dragging = false
+    private var applyingMove = false
+    private let dragOwner = UUID()
+    private var trashHighlighted = false
+    private var selectedID: ObjectIdentifier?
+    private let trash = UILabel()
+    private lazy var collection: UICollectionView = {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.itemSize = CGSize(width: 86, height: 126)
+        layout.minimumLineSpacing = 10
+        layout.sectionInset = UIEdgeInsets(top: 4, left: 14, bottom: 4, right: 14)
+        let collection = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        collection.backgroundColor = .clear
+        collection.showsHorizontalScrollIndicator = false
+        collection.alwaysBounceHorizontal = true
+        collection.dragInteractionEnabled = true
+        collection.reorderingCadence = .immediate
+        collection.dataSource = self
+        collection.delegate = self
+        collection.dragDelegate = self
+        collection.dropDelegate = self
+        collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "page")
+        return collection
+    }()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .clear
+        collection.translatesAutoresizingMaskIntoConstraints = false
+        trash.translatesAutoresizingMaskIntoConstraints = false
+        trash.textAlignment = .center
+        trash.font = .preferredFont(forTextStyle: .caption1)
+        trash.adjustsFontForContentSizeCategory = true
+        trash.layer.cornerRadius = 10
+        trash.clipsToBounds = true
+        trash.isUserInteractionEnabled = true
+        trash.addInteraction(UIDropInteraction(delegate: self))
+        view.addSubview(collection)
+        view.addSubview(trash)
+        NSLayoutConstraint.activate([
+            collection.topAnchor.constraint(equalTo: view.topAnchor),
+            collection.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            collection.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            collection.heightAnchor.constraint(equalToConstant: 134),
+            trash.topAnchor.constraint(equalTo: collection.bottomAnchor, constant: 2),
+            trash.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
+            trash.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -24),
+            trash.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4)
+        ])
+        updateTrash()
+    }
+
+    func configure(_ value: PageFilmstrip) {
+        loadViewIfNeeded()
+        let nextID = value.pages.indices.contains(value.currentIndex)
+            ? ObjectIdentifier(value.pages[value.currentIndex]) : nil
+        let changed = pages.map(ObjectIdentifier.init) != value.pages.map(ObjectIdentifier.init)
+        let visibleChanged = nextID != selectedID
+        model = value
+        collection.dragInteractionEnabled = value.enabled
+        if !dragging && !applyingMove {
+            pages = value.pages
+            selectedID = nextID
+            // Reconfigure visible thumbnails too: rotation can change without page identity changing.
+            collection.reloadData()
+            if !changed && visibleChanged && pages.indices.contains(value.currentIndex) {
+                collection.scrollToItem(at: IndexPath(item: value.currentIndex, section: 0), at: .centeredHorizontally, animated: true)
+            }
+        }
+        updateTrash()
+    }
+
+    private func updateTrash() {
+        if dragging {
+            trash.text = "\u{1F5D1}  " + AppLanguage.text("delete")
+            trash.textColor = .systemRed
+            trash.backgroundColor = .systemRed.withAlphaComponent(trashHighlighted ? 0.3 : 0.12)
+        } else {
+            trash.text = AppLanguage.text("pages.drag.hint")
+            trash.textColor = .secondaryLabel
+            trash.backgroundColor = .clear
+        }
+        trash.accessibilityLabel = AppLanguage.text("delete")
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { pages.count }
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "page", for: indexPath)
+        let page = pages[indexPath.item]
+        let current = ObjectIdentifier(page) == selectedID
+        cell.contentConfiguration = UIHostingConfiguration {
+            VStack(spacing: 4) {
+                PageThumbnail(page: page, rotation: page.rotation)
+                    .padding(2)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(current ? Color.mint.opacity(0.15) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.mint : Color.secondary.opacity(0.25), lineWidth: current ? 2 : 1))
+                Text("\(indexPath.item + 1)").font(.caption2.monospacedDigit()).foregroundStyle(current ? Color.mint : Color.secondary)
+            }
+        }.margins(.all, 0)
+        cell.isAccessibilityElement = true
+        cell.accessibilityLabel = AppLanguage.format("page.number", indexPath.item + 1)
+        cell.accessibilityTraits = current ? [.button, .selected] : [.button]
+        cell.accessibilityHint = AppLanguage.text("pages.drag.hint")
+        cell.accessibilityCustomActions = [
+            UIAccessibilityCustomAction(name: AppLanguage.text("pages.move.before")) { [weak self, weak page] _ in
+                guard let self, let page, let i = self.pages.firstIndex(where: { $0 === page }), i > 0 else { return false }
+                self.movePage(from: i, to: i - 1); return true
+            },
+            UIAccessibilityCustomAction(name: AppLanguage.text("pages.move.after")) { [weak self, weak page] _ in
+                guard let self, let page, let i = self.pages.firstIndex(where: { $0 === page }), i + 1 < self.pages.count else { return false }
+                self.movePage(from: i, to: i + 1); return true
+            },
+            UIAccessibilityCustomAction(name: AppLanguage.text("delete")) { [weak self, weak page] _ in
+                guard let self, let page, self.pages.count > 1 else { return false }
+                self.model?.delete(page); return true
+            }
+        ]
+        return cell
+    }
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        guard !dragging, model?.enabled == true else { return }
+        model?.open(indexPath.item)
+    }
+    func collectionView(_ collectionView: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool { true }
+    func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
+        guard model?.enabled == true, pages.indices.contains(indexPath.item) else { return [] }
+        let item = UIDragItem(itemProvider: NSItemProvider(object: "NPS-page" as NSString))
+        item.localObject = pages[indexPath.item]
+        session.localContext = dragOwner
+        return [item]
+    }
+    func collectionView(_ collectionView: UICollectionView, itemsForAddingTo session: UIDragSession, at indexPath: IndexPath, point: CGPoint) -> [UIDragItem] { [] }
+    func collectionView(_ collectionView: UICollectionView, dragSessionWillBegin session: UIDragSession) {
+        dragging = true
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        updateTrash()
+    }
+    func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
+        dragging = false; trashHighlighted = false
+        updateTrash()
+        if let model, !applyingMove { configure(model) }
+    }
+    private func localPage(_ session: UIDropSession) -> PDFPage? {
+        guard model?.enabled == true, session.localDragSession?.localContext as? UUID == dragOwner,
+              session.items.count == 1, let page = session.items.first?.localObject as? PDFPage,
+              pages.contains(where: { $0 === page }) else { return nil }
+        return page
+    }
+    func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool { localPage(session) != nil }
+    func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession, withDestinationIndexPath destinationIndexPath: IndexPath?) -> UICollectionViewDropProposal {
+        UICollectionViewDropProposal(operation: localPage(session) == nil ? .forbidden : .move, intent: .insertAtDestinationIndexPath)
+    }
+    func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
+        guard let page = localPage(coordinator.session), let source = pages.firstIndex(where: { $0 === page }),
+              let item = coordinator.items.first else { return }
+        let destination = min(max(0, coordinator.destinationIndexPath?.item ?? pages.count - 1), pages.count - 1)
+        movePage(from: source, to: destination)
+        coordinator.drop(item.dragItem, toItemAt: IndexPath(item: destination, section: 0))
+    }
+    private func movePage(from source: Int, to destination: Int) {
+        guard source != destination, !applyingMove, pages.indices.contains(source), pages.indices.contains(destination) else { return }
+        applyingMove = true
+        let page = pages.remove(at: source)
+        pages.insert(page, at: destination)
+        collection.performBatchUpdates {
+            collection.moveItem(at: IndexPath(item: source, section: 0), to: IndexPath(item: destination, section: 0))
+        } completion: { [weak self] _ in
+            guard let self else { return }
+            self.applyingMove = false
+            self.model?.reorder(self.pages)
+            if !self.dragging, let model = self.model { self.configure(model) }
+        }
+    }
+    // A separate drop target makes dropping on the bin explicit; hovering never deletes.
+    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool { localPage(session) != nil }
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+        let allowed = pages.count > 1 && localPage(session) != nil
+        trashHighlighted = allowed; updateTrash()
+        return UIDropProposal(operation: allowed ? .move : .forbidden)
+    }
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) { trashHighlighted = false; updateTrash() }
+    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+        guard pages.count > 1, let page = localPage(session) else { return }
+        trashHighlighted = false
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        model?.delete(page)
+    }
+    func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) { trashHighlighted = false; updateTrash() }
+}
+
+private struct FileRowFramesKey: PreferenceKey {
+    static var defaultValue: [URL: CGRect] = [:]
+    static func reduce(value: inout [URL: CGRect], nextValue: () -> [URL: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+/// One-finger paint selection. Begin sideways on a row, then sweep vertically.
+/// A vertical start is left to the List's normal scrolling recognizer.
+private struct FileSweepGesture: UIViewRepresentable {
+    let enabled: Bool
+    let canBegin: (CGPoint) -> Bool
+    let canBeginVertical: (CGPoint) -> Bool
+    let changed: (CGPoint, Bool) -> Void
+    let ended: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+    func makeUIView(context: Context) -> SweepAttachmentView {
+        let view = SweepAttachmentView()
+        view.isUserInteractionEnabled = false
+        view.windowChanged = { [weak coordinator = context.coordinator] view in coordinator?.attach(to: view) }
+        context.coordinator.reference = view
+        return view
+    }
+    func updateUIView(_ view: SweepAttachmentView, context: Context) {
+        context.coordinator.model = self
+        context.coordinator.attach(to: view)
+        context.coordinator.pan.isEnabled = enabled
+    }
+    static func dismantleUIView(_ view: SweepAttachmentView, coordinator: Coordinator) { coordinator.detach() }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var model: FileSweepGesture
+        weak var reference: UIView?
+        weak var attachedWindow: UIWindow?
+        weak var scrolling: UIScrollView?
+        var scrollingWasEnabled = true
+        var displayLink: CADisplayLink?
+        var lastPoint: CGPoint = .zero
+        var active = false
+        lazy var pan: UIPanGestureRecognizer = {
+            let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
+            recognizer.minimumNumberOfTouches = 1
+            recognizer.maximumNumberOfTouches = 1
+            recognizer.delegate = self
+            recognizer.cancelsTouchesInView = true
+            return recognizer
+        }()
+        init(_ model: FileSweepGesture) { self.model = model }
+        func attach(to view: UIView) {
+            reference = view
+            guard let window = view.window else {
+                if attachedWindow != nil { detach() }
+                return
+            }
+            if attachedWindow !== window {
+                detach(); attachedWindow = window; window.addGestureRecognizer(pan)
+            }
+            pan.isEnabled = model.enabled
+        }
+        func detach() {
+            finish()
+            attachedWindow?.removeGestureRecognizer(pan)
+            attachedWindow = nil
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard model.enabled, let view = reference, let window = attachedWindow,
+                  view.window === window else { return false }
+            // Do not intercept touches in settings, alerts or other presented sheets.
+            var responder: UIResponder? = view
+            while let current = responder {
+                if let controller = current as? UIViewController, controller.presentedViewController != nil { return false }
+                if let ancestor = current as? UIView, ancestor.isHidden || ancestor.alpha < 0.01 { return false }
+                responder = current.next
+            }
+            return view.convert(view.bounds, to: window).contains(touch.location(in: window))
+        }
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard model.enabled, let window = attachedWindow else { return false }
+            let velocity = pan.velocity(in: window)
+            let point = pan.location(in: window)
+            return model.canBegin(point) && (abs(velocity.x) > abs(velocity.y) || model.canBeginVertical(point))
+        }
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+        @objc func handle(_ recognizer: UIPanGestureRecognizer) {
+            guard let window = attachedWindow else { return }
+            lastPoint = recognizer.location(in: window)
+            switch recognizer.state {
+            case .began:
+                active = true
+                var target = window.hitTest(lastPoint, with: nil)
+                while let view = target {
+                    if let scroll = view as? UIScrollView { scrolling = scroll; break }
+                    target = view.superview
+                }
+                if let scroll = scrolling {
+                    scrollingWasEnabled = scroll.isScrollEnabled
+                    scroll.isScrollEnabled = false
+                }
+                model.changed(lastPoint, true)
+                UISelectionFeedbackGenerator().selectionChanged()
+                let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+                link.add(to: .main, forMode: .common)
+                displayLink = link
+            case .changed:
+                model.changed(lastPoint, false)
+            case .ended, .cancelled, .failed:
+                finish()
+            default: break
+            }
+        }
+        @objc func tick(_ link: CADisplayLink) {
+            guard active, let scroll = scrolling, let window = attachedWindow, let reference else { return }
+            let viewport = scroll.convert(scroll.bounds, to: window).intersection(reference.convert(reference.bounds, to: window))
+            guard !viewport.isNull, viewport.height > 0 else { return }
+            let band: CGFloat = min(64, viewport.height / 4)
+            let top = viewport.minY + scroll.adjustedContentInset.top
+            let bottom = viewport.maxY - scroll.adjustedContentInset.bottom
+            var speed: CGFloat = 0
+            if lastPoint.y < top + band { speed = -min(1, max(0, (top + band - lastPoint.y) / band)) * 420 }
+            else if lastPoint.y > bottom - band { speed = min(1, max(0, (lastPoint.y - bottom + band) / band)) * 420 }
+            if speed == 0 { return }
+            let dt = CGFloat(max(0, min(0.05, link.targetTimestamp - link.timestamp)))
+            let low = -scroll.adjustedContentInset.top
+            let high = max(low, scroll.contentSize.height - scroll.bounds.height + scroll.adjustedContentInset.bottom)
+            let y = min(high, max(low, scroll.contentOffset.y + speed * dt))
+            if abs(y - scroll.contentOffset.y) > 0.1 {
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+                scroll.layoutIfNeeded()
+                model.changed(lastPoint, false)
+            }
+        }
+        func finish() {
+            displayLink?.invalidate(); displayLink = nil
+            if let scroll = scrolling { scroll.isScrollEnabled = scrollingWasEnabled }
+            scrolling = nil
+            if active { active = false; model.ended() }
+        }
+    }
+}
+
+private final class SweepAttachmentView: UIView {
+    var windowChanged: ((SweepAttachmentView) -> Void)?
+    override func didMoveToWindow() { super.didMoveToWindow(); windowChanged?(self) }
+}
+
 
 /// Текст документа для поиска: готовый текстовый слой или OCR для сканов.
 func indexedText(_ url: URL) -> String {
@@ -2800,7 +3124,6 @@ func authenticate() async -> Bool {
 /// Замок: при уходе в фон экран с документами убирается до проверки.
 struct AppSettingsSheet: View {
     @Binding var selection: String
-    @State private var languageRefresh = false
     @Environment(\.dismiss) private var dismiss
 
     private let choices: [(String, String)] = [
@@ -2815,14 +3138,23 @@ struct AppSettingsSheet: View {
         NavigationStack {
             Form {
                 Section(AppLanguage.text("language")) {
-                    Picker(AppLanguage.text("language"), selection: $selection) {
-                        ForEach(choices, id: \.0) { code, title in
-                            Text(title).tag(code)
+                    ForEach(choices, id: \.0) { code, title in
+                        Button {
+                            selection = code
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(title).foregroundStyle(.primary)
+                                Spacer()
+                                if selection == code {
+                                    Image(systemName: "checkmark").foregroundStyle(.mint)
+                                }
+                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selection == code ? .isSelected : [])
                     }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                    .onChange(of: selection) { _, _ in languageRefresh.toggle() }
                 }
                 Section {
                     Text(AppLanguage.text("language.note"))
@@ -2832,7 +3164,6 @@ struct AppSettingsSheet: View {
             }
             .navigationTitle(AppLanguage.text("settings"))
             .navigationBarTitleDisplayMode(.inline)
-            .id(languageRefresh)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(AppLanguage.text("done")) { dismiss() }
@@ -2849,7 +3180,7 @@ struct RootView: View {
     var body: some View {
         LockGate()
             .environment(\.layoutDirection, AppLanguage.current == "ar" ? .rightToLeft : .leftToRight)
-            .environment(\.locale, Locale(identifier: AppLanguage.current))
+            .environment(\.locale, Locale(identifier: language == "system" ? AppLanguage.current : language))
             .preferredColorScheme(.dark)
             .tint(.mint)
     }

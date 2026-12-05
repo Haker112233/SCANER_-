@@ -983,6 +983,9 @@ struct HomeView: View {
     @State private var merging = false
     @State private var mergeFailed = false
     @State private var deleting: URL?
+    @State private var selecting = false
+    @State private var selected: Set<URL> = []
+    @State private var deletingSelected = false
     @State private var fileError: String?
 
     @State private var texts: [URL: String] = [:]
@@ -1021,6 +1024,14 @@ struct HomeView: View {
             }
             .navigationTitle("ScanPro")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(selecting ? "Готово" : "Выбрать") {
+                        selecting.toggle()
+                        selected = []
+                    }
+                    .disabled(working || merging)
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { toggleLock() } label: {
                     Label(lock ? "Выключить замок" : "Включить замок", systemImage: lock ? "lock.fill" : "lock.open")
                 }
@@ -1034,6 +1045,7 @@ struct HomeView: View {
                     Label("Из фото", systemImage: "photo.on.rectangle")
                 }
                 .disabled(working)
+                }
             }
             .overlay {
                 if merging {
@@ -1087,12 +1099,10 @@ struct HomeView: View {
             }
             .searchable(text: $query, prompt: "Название или текст внутри")
             .task(id: query.count >= 2) { await buildIndex() }
-            .safeAreaInset(edge: .bottom) {
-                Button { scanning = true } label: {
-                    Image(systemName: "camera.fill").font(.title).foregroundStyle(.black)
-                        .frame(width: 72, height: 72).background(Circle().fill(.mint))
-                }
-                .padding(.bottom, 8)
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .confirmationDialog("Удалить выбранные файлы (\(selected.count))?",
+                                isPresented: $deletingSelected, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) { deleteSelected() }
             }
             .navigationDestination(item: $opened) { url in DocumentView(url: url) }
             .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
@@ -1180,6 +1190,55 @@ struct HomeView: View {
         }
     }
 
+    @ViewBuilder
+    var bottomBar: some View {
+        if selecting {
+            HStack {
+                ShareLink(items: files.filter { selected.contains($0) }) {
+                    Label("Отправить", systemImage: "square.and.arrow.up")
+                }
+                .disabled(selected.isEmpty)
+                Spacer()
+                Button(selected.isSuperset(of: shown) ? "Снять всё" : "Выбрать всё") {
+                    selected = selected.isSuperset(of: shown) ? [] : Set(shown)
+                }
+                Spacer()
+                Button(role: .destructive) { deletingSelected = true } label: {
+                    Label("Удалить (\(selected.count))", systemImage: "trash")
+                }
+                .disabled(selected.isEmpty)
+            }
+            .padding()
+            .background(.bar)
+        } else {
+            Button { scanning = true } label: {
+                Image(systemName: "camera.fill").font(.title).foregroundStyle(.black)
+                    .frame(width: 72, height: 72).background(Circle().fill(.mint))
+            }
+            .padding(.bottom, 8)
+        }
+    }
+
+    func deleteSelected() {
+        var failures = 0
+        for url in selected {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { failures += 1 }
+        }
+        selected = []
+        selecting = false
+        reload()
+        if failures > 0 { fileError = "Не удалось удалить файлов: \(failures)" }
+    }
+
+    func toggle(_ url: URL) {
+        if selected.contains(url) {
+            selected.remove(url)
+        } else {
+            selected.insert(url)
+        }
+    }
+
     func compress(_ url: URL) {
         guard !working else { return }
         working = true
@@ -1194,6 +1253,11 @@ struct HomeView: View {
 
     func row(_ url: URL) -> some View {
         HStack(spacing: 12) {
+            if selecting {
+                Image(systemName: selected.contains(url) ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+            }
             Thumbnail(url: url)
             Text(url.deletingPathExtension().lastPathComponent)
             Spacer()
@@ -1209,9 +1273,17 @@ struct HomeView: View {
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
+            .opacity(selecting ? 0 : 1)
+            .disabled(selecting)
         }
         .contentShape(Rectangle())
-        .onTapGesture { opened = url }
+        .onTapGesture {
+            if selecting {
+                toggle(url)
+            } else {
+                opened = url
+            }
+        }
     }
 
     func rename() {

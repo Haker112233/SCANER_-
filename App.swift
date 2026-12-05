@@ -2001,17 +2001,24 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) {
                 if !files.isEmpty {
-                    (
-                        Text("NPS").font(.system(size: 28, weight: .bold, design: .rounded))
-                        + Text(" — это надежность, простота и удобство")
-                            .font(.system(size: 12, weight: .regular))
-                    )
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .allowsTightening(true)
+                    HStack(alignment: .center, spacing: 8) {
+                        (Text("N").foregroundColor(Color(red: 0.84, green: 0.08, blue: 0.15))
+                         + Text("P").foregroundColor(Color(red: 0.0, green: 0.24, blue: 0.65))
+                         + Text("S").foregroundColor(.white))
+                            .font(.system(size: 25, weight: .bold, design: .rounded))
+                            .tracking(0.5)
+                            .fixedSize()
+                        Text("— это надежность, простота и удобство!")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.primary.opacity(0.85))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .allowsTightening(true)
+                    }
+                    .accessibilityElement(children: .combine)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 12)
                 }
             }
             .toolbar { homeToolbar }

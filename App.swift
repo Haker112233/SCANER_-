@@ -4,7 +4,6 @@ import AVFoundation
 import Vision
 import PDFKit
 import PhotosUI
-import QuickLook
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
@@ -23,7 +22,7 @@ func corners(_ r: VNRectangleObservation) -> [CGPoint] {
 }
 
 func upright(_ img: UIImage) -> UIImage {
-    let k = min(1, 3000 / max(img.size.width, img.size.height))
+    let k = min(1, 4032 / max(img.size.width, img.size.height))
     let size = CGSize(width: img.size.width * k, height: img.size.height * k)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
@@ -58,9 +57,13 @@ struct Page {
         if enhance {
             let f = CIFilter.documentEnhancer()
             f.inputImage = out
-            f.amount = 1
+            f.amount = 0.7
             out = f.outputImage ?? out
         }
+        let sharp = CIFilter.sharpenLuminance()
+        sharp.inputImage = out
+        sharp.sharpness = 0.5
+        out = sharp.outputImage?.cropped(to: out.extent) ?? out
         let sides: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
         out = out.oriented(sides[turns % 4])
         guard let result = ciContext.createCGImage(out, from: out.extent) else { return image }
@@ -112,6 +115,11 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         session.sessionPreset = .photo
         if session.canAddInput(input) { session.addInput(input) }
         if session.canAddOutput(photo) { session.addOutput(photo) }
+        photo.maxPhotoQualityPrioritization = .quality
+        if (try? device.lockForConfiguration()) != nil {
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            device.unlockForConfiguration()
+        }
         video.alwaysDiscardsLateVideoFrames = true
         video.setSampleBufferDelegate(self, queue: queue)
         if session.canAddOutput(video) { session.addOutput(video) }
@@ -134,7 +142,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private func capture() {
         if busy || !session.isRunning { return }
         busy = true
-        photo.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
+        let settings = AVCapturePhotoSettings()
+        settings.photoQualityPrioritization = .quality
+        photo.capturePhoto(with: settings, delegate: self)
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -287,7 +297,7 @@ struct ScanFlow: View {
     func savePDF() {
         let pdf = PDFDocument()
         for image in pages {
-            if let data = image.jpegData(compressionQuality: 0.85), let small = UIImage(data: data), let p = PDFPage(image: small) {
+            if let data = image.jpegData(compressionQuality: 0.95), let small = UIImage(data: data), let p = PDFPage(image: small) {
                 pdf.insert(p, at: pdf.pageCount)
             }
         }
@@ -395,7 +405,7 @@ struct Editor: View {
 struct HomeView: View {
     @State private var files: [URL] = []
     @State private var scanning = false
-    @State private var preview: URL?
+    @State private var opened: URL?
     @State private var renaming: URL?
     @State private var name = ""
     @State private var query = ""
@@ -416,7 +426,7 @@ struct HomeView: View {
                 }
                 .padding(.bottom, 8)
             }
-            .quickLookPreview($preview)
+            .navigationDestination(item: $opened) { url in DocumentView(url: url) }
             .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
             .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Название", text: $name)
@@ -432,11 +442,10 @@ struct HomeView: View {
             if let thumb = PDFDocument(url: url)?.page(at: 0)?.thumbnail(of: CGSize(width: 120, height: 160), for: .mediaBox) {
                 Image(uiImage: thumb).resizable().aspectRatio(contentMode: .fit).frame(width: 60, height: 80)
             }
-            Button(url.deletingPathExtension().lastPathComponent) { preview = url }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.white)
+            Text(url.deletingPathExtension().lastPathComponent)
             Spacer()
             Menu {
+                Button { opened = url } label: { Label("Открыть", systemImage: "doc.text") }
                 ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
                 Button {
                     name = url.deletingPathExtension().lastPathComponent
@@ -450,6 +459,8 @@ struct HomeView: View {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { opened = url }
     }
 
     func rename() {
@@ -463,5 +474,86 @@ struct HomeView: View {
     func reload() {
         let all = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
         files = all.filter { $0.pathExtension == "pdf" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
+}
+
+final class PDFHolder {
+    let view = PDFView()
+}
+
+struct PDFScreen: UIViewRepresentable {
+    let holder: PDFHolder
+    func makeUIView(context: Context) -> PDFView {
+        holder.view.autoScales = true
+        holder.view.maxScaleFactor = 8
+        return holder.view
+    }
+    func updateUIView(_ v: PDFView, context: Context) {}
+}
+
+struct DocumentView: View {
+    let url: URL
+    @State private var holder = PDFHolder()
+    @State private var picked: [PhotosPickerItem] = []
+    @State private var failed = false
+
+    var body: some View {
+        PDFScreen(holder: holder)
+            .navigationTitle(url.deletingPathExtension().lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ShareLink(item: url)
+                Menu {
+                    Button { rotate() } label: { Label("Повернуть страницу", systemImage: "rotate.right") }
+                    Button { move(-1) } label: { Label("Страницу выше", systemImage: "arrow.up") }
+                    Button { move(1) } label: { Label("Страницу ниже", systemImage: "arrow.down") }
+                    Button(role: .destructive) { remove() } label: { Label("Удалить страницу", systemImage: "trash") }
+                } label: { Image(systemName: "slider.horizontal.3") }
+                PhotosPicker(selection: $picked, matching: .images) { Image(systemName: "plus") }
+            }
+            .onAppear {
+                if let data = try? Data(contentsOf: url) { holder.view.document = PDFDocument(data: data) }
+            }
+            .onChange(of: picked) { _, items in
+                if items.isEmpty { return }
+                Task { @MainActor in
+                    for item in items {
+                        if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+                           let doc = holder.view.document, let page = PDFPage(image: Page(image).render()) {
+                            doc.insert(page, at: doc.pageCount)
+                        }
+                    }
+                    picked = []
+                    save()
+                }
+            }
+            .alert("Не получилось сохранить изменения", isPresented: $failed) {}
+    }
+
+    func rotate() {
+        guard let page = holder.view.currentPage else { return }
+        page.rotation += 90
+        save()
+    }
+
+    func move(_ step: Int) {
+        guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
+        let i = doc.index(for: page)
+        let j = i + step
+        if j < 0 || j >= doc.pageCount { return }
+        doc.exchangePage(at: i, withPageAt: j)
+        save()
+        if let p = doc.page(at: j) { holder.view.go(to: p) }
+    }
+
+    func remove() {
+        guard let doc = holder.view.document, let page = holder.view.currentPage, doc.pageCount > 1 else { return }
+        doc.removePage(at: doc.index(for: page))
+        save()
+    }
+
+    func save() {
+        holder.view.layoutDocumentView()
+        if holder.view.document?.write(to: url) != true { failed = true }
     }
 }

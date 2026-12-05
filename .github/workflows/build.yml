@@ -90,7 +90,9 @@ jobs:
           plutil -lint "$APP/Info.plist"
           test -x "$APP/NPS"
           test -s "$APP/Assets.car"
-          (cd Payload && /usr/bin/zip -qry ../NPS.ipa NPS.app)
+          # внутри IPA обязательно должна быть папка Payload/NPS.app
+          /usr/bin/zip -qry NPS.ipa Payload
+          unzip -l NPS.ipa | grep -q "Payload/NPS.app/Info.plist"
           test -s NPS.ipa
 
       - uses: actions/upload-artifact@v4

@@ -177,11 +177,19 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
 }
 
 func upright(_ img: UIImage) -> UIImage {
-    let k = min(1, 4800 / max(img.size.width, img.size.height))
-    let size = CGSize(width: img.size.width * k, height: img.size.height * k)
+    let longestSide = max(img.size.width, img.size.height)
+    guard longestSide > 0 else { return img }
+    // Сохраняем больше деталей для текста: старый лимит 4800 px уменьшал фото до обработки.
+    let scale = min(1, 6000 / longestSide)
+    let size = CGSize(width: (img.size.width * scale).rounded(), height: (img.size.height * scale).rounded())
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
-    return UIGraphicsImageRenderer(size: size, format: format).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
+    format.opaque = true
+    return UIGraphicsImageRenderer(size: size, format: format).image { context in
+        UIColor.white.setFill()
+        context.fill(CGRect(origin: .zero, size: size))
+        img.draw(in: CGRect(origin: .zero, size: size))
+    }
 }
 
 enum ScanFilter: Int, CaseIterable {
@@ -217,11 +225,15 @@ struct Page {
     }
 
     init(_ source: UIImage) {
-        image = upright(source)
+        // Оставляем кадр камеры в полном исходном разрешении; уменьшенная копия нужна лишь для Vision.
+        image = source
+        let detectionImage = upright(source)
         var detected: [CGPoint]?
-        if let cg = image.cgImage { detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.5) }
+        if let cg = detectionImage.cgImage {
+            detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.5)
+        }
         quad = detected ?? fullQuad
-        if UserDefaults.standard.bool(forKey: "book") && quad != fullQuad { autoBend() }
+        if UserDefaults.standard.bool(forKey: "book"), quad != fullQuad { autoBend() }
     }
 
     // режим «Книга»: ищем, где реально проходит край листа, и гнём рамку по нему
@@ -340,41 +352,48 @@ struct Page {
     func render() -> UIImage {
         guard let cg = image.cgImage else { return image }
         let input = CIImage(cgImage: cg)
-        let w = input.extent.width, h = input.extent.height
-        let p = quad.map { CGPoint(x: $0.x * w, y: (1 - $0.y) * h) }
-        let fix = CIFilter.perspectiveCorrection()
-        fix.inputImage = input
-        fix.topLeft = p[0]
-        fix.topRight = p[1]
-        fix.bottomRight = p[2]
-        fix.bottomLeft = p[3]
-        var out = fix.outputImage ?? input
-        if bends.contains(where: { $0 != .zero }), let flat = flatten(input) { out = flat }
+        let width = input.extent.width
+        let height = input.extent.height
+        let points = quad.map { CGPoint(x: $0.x * width, y: (1 - $0.y) * height) }
+
+        let correction = CIFilter.perspectiveCorrection()
+        correction.inputImage = input
+        correction.topLeft = points[0]
+        correction.topRight = points[1]
+        correction.bottomRight = points[2]
+        correction.bottomLeft = points[3]
+        var output = correction.outputImage ?? input
+
+        if bends.contains(where: { $0 != .zero }), let flattened = flatten(input) {
+            output = flattened
+        }
         if filter != .original {
-            let f = CIFilter.documentEnhancer()
-            f.inputImage = out
-            f.amount = 0.7
-            out = f.outputImage ?? out
+            let enhancer = CIFilter.documentEnhancer()
+            enhancer.inputImage = output
+            enhancer.amount = 0.7
+            output = enhancer.outputImage ?? output
         }
         if filter == .gray || filter == .blackWhite {
-            let mono = CIFilter.photoEffectMono()
-            mono.inputImage = out
-            out = mono.outputImage ?? out
+            let monochrome = CIFilter.photoEffectMono()
+            monochrome.inputImage = output
+            output = monochrome.outputImage ?? output
         }
-        let sharp = CIFilter.sharpenLuminance()
-        sharp.inputImage = out
-        sharp.sharpness = sharpen ? 0.7 : 0
-        out = sharp.outputImage?.cropped(to: out.extent) ?? out
+        if sharpen {
+            let sharpener = CIFilter.sharpenLuminance()
+            sharpener.inputImage = output
+            sharpener.sharpness = 0.35
+            output = sharpener.outputImage?.cropped(to: output.extent) ?? output
+        }
         if filter == .blackWhite {
             let threshold = CIFilter.colorThreshold()
-            threshold.inputImage = out
+            threshold.inputImage = output
             threshold.threshold = 0.55
-            out = threshold.outputImage?.cropped(to: out.extent) ?? out
+            output = threshold.outputImage?.cropped(to: output.extent) ?? output
         }
-        let sides: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
-        out = out.oriented(sides[turns % 4])
-        guard let result = ciContext.createCGImage(out, from: out.extent) else { return image }
-        return UIImage(cgImage: result)
+        let orientations: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+        output = output.oriented(orientations[turns % 4])
+        guard let result = ciContext.createCGImage(output, from: output.extent) else { return image }
+        return UIImage(cgImage: result, scale: image.scale, orientation: .up)
     }
 }
 
@@ -999,6 +1018,14 @@ struct HomeView: View {
         }
     }
 
+    // Разбиваем большой List на отдельные view-builder узлы для надёжной компиляции SwiftUI.
+    @ViewBuilder
+    private var documentRows: some View {
+        ForEach(shown, id: \.self) { url in
+            row(url)
+        }
+    }
+
     /// Читает текст документов, пока открыт поиск. Результат кэшируется на диске.
     @MainActor
     func buildIndex() async {
@@ -1020,8 +1047,7 @@ struct HomeView: View {
         NavigationStack {
             List {
                 if indexing { ProgressView("Читаю документы…") }
-                ForEach(shown, id: \.self, content: row)
-
+                documentRows
             }
             .navigationTitle("ScanPro")
             .toolbar {

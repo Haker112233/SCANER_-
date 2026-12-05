@@ -26,5 +26,5 @@ jobs:
           zip -r Scanner.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: Scanner
-          path: Scanner.ipa
+          name: ScaPro
+          path: ScanPro.ipa

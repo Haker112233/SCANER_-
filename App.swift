@@ -175,6 +175,8 @@ enum AppLanguage {
         "pages.move.after": ["На одну страницу позже", "Move one page later", "Mover una página después", "Déplacer après", "Eine Seite nach hinten", "Sposta una pagina dopo", "Mover uma página depois", "后移一页", "1ページ後へ", "نقل صفحة للأمام"],
         "focal.current": ["Основная камера, эквивалент %d мм", "Main camera, %d mm equivalent", "Cámara principal, equivalente a %d mm", "Caméra principale, équivalent %d mm", "Hauptkamera, %d mm äquivalent", "Fotocamera principale, equivalente %d mm", "Câmera principal, equivalente a %d mm", "主摄，等效 %d 毫米", "メインカメラ、%d mm相当", "الكاميرا الرئيسية، ما يعادل %d مم"],
         "focal.hint": ["Нажми для переключения 24, 28 и 35 мм", "Tap to cycle 24, 28 and 35 mm", "Toca para alternar 24, 28 y 35 mm", "Touchez pour alterner 24, 28 et 35 mm", "Tippen für 24, 28 und 35 mm", "Tocca per alternare 24, 28 e 35 mm", "Toque para alternar 24, 28 e 35 mm", "轻点切换 24、28 和 35 毫米", "タップして24・28・35 mmを切り替え", "اضغط للتبديل بين 24 و28 و35 مم"],
+        "yes": ["Да", "Yes", "Sí", "Oui", "Ja", "Sì", "Sim", "是", "はい", "نعم"],
+        "delete.page.center": ["Удалить эту страницу?", "Delete this page?", "¿Eliminar esta página?", "Supprimer cette page ?", "Diese Seite löschen?", "Eliminare questa pagina?", "Excluir esta página?", "删除此页面？", "このページを削除しますか？", "حذف هذه الصفحة؟"],
         "auth.reason": ["Доступ к твоим документам", "Access to your documents", "Acceso a tus documentos", "Accès à vos documents", "Zugriff auf deine Dokumente", "Accesso ai tuoi documenti", "Acesso aos seus documentos", "访问你的文档", "書類へのアクセス", "الوصول إلى مستنداتك"]
     ]
 }
@@ -1084,9 +1086,9 @@ struct ScanFlow: View {
         .alert(AppLanguage.text("save.failed"), isPresented: $failed) {
             Button(AppLanguage.text("alert.ok")) { if current == nil { camera.start() } }
         }
-        .confirmationDialog(AppLanguage.text("delete.page"), isPresented: $draftDeleteConfirmation, titleVisibility: .visible) {
-            Button(AppLanguage.text("delete"), role: .destructive) { deleteDraftPage() }
+        .alert(AppLanguage.text("delete.page.center"), isPresented: $draftDeleteConfirmation) {
             Button(AppLanguage.text("cancel"), role: .cancel) {}
+            Button(AppLanguage.text("yes"), role: .destructive) { deleteDraftPage() }
         }
         .confirmationDialog(AppLanguage.text("exit.unsaved"), isPresented: $confirmExit, titleVisibility: .visible) {
             Button(AppLanguage.text("leave.draft")) { dismiss() }
@@ -2162,7 +2164,7 @@ final class PDFHolder {
 struct PDFScreen: UIViewRepresentable {
     let holder: PDFHolder
     func makeUIView(context: Context) -> PDFView {
-        holder.view.allowsSelection = true
+        // iOS PDFKit selects an existing text layer without a separate enable flag.
         return holder.view
     }
     func updateUIView(_ v: PDFView, context: Context) {}
@@ -2331,17 +2333,16 @@ struct DocumentView: View {
 
     private var documentStage6: some View {
         documentStage5
-            .confirmationDialog(AppLanguage.text("delete.pages"), isPresented: $deleteSelectedConfirmation,
-                                titleVisibility: .visible) {
-                Button(AppLanguage.text("delete"), role: .destructive) { removeSelectedPages() }
+            .alert(AppLanguage.text("delete.pages"), isPresented: $deleteSelectedConfirmation) {
                 Button(AppLanguage.text("cancel"), role: .cancel) {}
+                Button(AppLanguage.text("yes"), role: .destructive) { removeSelectedPages() }
             } message: {
                 Text(selectedMessage)
             }
-            .confirmationDialog(AppLanguage.text("delete.page"), isPresented: deleteBinding,
-                                titleVisibility: .visible, presenting: pendingDelete) { page in
-                Button(AppLanguage.text("delete"), role: .destructive) { remove(page) }
+            .alert(AppLanguage.text("delete.page.center"), isPresented: deleteBinding,
+                   presenting: pendingDelete) { page in
                 Button(AppLanguage.text("cancel"), role: .cancel) { pendingDelete = nil }
+                Button(AppLanguage.text("yes"), role: .destructive) { remove(page) }
             } message: { page in
                 Text(pageTitle(page))
             }

@@ -2749,12 +2749,7 @@ struct PageFilmstrip: View {
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        if draggingID != nil { return }
-                                        if !selected.isEmpty {
-                                            toggle(identifier)
-                                        } else {
-                                            open(index)
-                                        }
+                                        handleTap(identifier: identifier, index: index)
                                     }
                                     .background(GeometryReader { geo in
                                         Color.clear.preference(key: PageThumbFramesKey.self,
@@ -2803,6 +2798,15 @@ struct PageFilmstrip: View {
             }
         }
 
+    }
+
+    private func handleTap(identifier: ObjectIdentifier, index: Int) {
+        guard draggingID == nil else { return }
+        guard selected.isEmpty else {
+            toggle(identifier)
+            return
+        }
+        open(index)
     }
 
     private func toggle(_ identifier: ObjectIdentifier) {

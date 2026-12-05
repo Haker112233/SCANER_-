@@ -5,26 +5,92 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build unsigned IPA
+
+      - name: Validate scanner source and icon
+        shell: bash
         run: |
-          mkdir -p Payload/Scanner.app
-          xcrun -sdk iphoneos swiftc -target arm64-apple-ios17.0 -parse-as-library App.swift -o Payload/Scanner.app/Scanner
-          P=Payload/Scanner.app/Info.plist
-          plutil -create xml1 $P
-          for kv in CFBundleExecutable:Scanner CFBundleIdentifier:com.example.myscanner CFBundleName:ScanPro CFBundleDisplayName:ScanPro CFBundlePackageType:APPL CFBundleShortVersionString:1.0 CFBundleVersion:1 MinimumOSVersion:17.0 DTPlatformName:iphoneos; do
-            plutil -insert ${kv%%:*} -string "${kv#*:}" $P
-          done
-          plutil -insert NSCameraUsageDescription -string "Камера нужна для сканирования" $P
-          plutil -insert LSRequiresIPhoneOS -bool true $P
-          plutil -insert UIDeviceFamily -json '[1]' $P
-          plutil -insert UILaunchScreen -json '{}' $P
-          mkdir -p Assets.xcassets/AppIcon.appiconset
-          cp icon.png Assets.xcassets/AppIcon.appiconset/
-          echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > Assets.xcassets/AppIcon.appiconset/Contents.json
-          xcrun actool Assets.xcassets --compile Payload/Scanner.app --platform iphoneos --target-device iphone --minimum-deployment-target 17.0 --app-icon AppIcon --output-partial-info-plist icon.plist
-          /usr/libexec/PlistBuddy -c "Merge icon.plist" $P
-          zip -r ScanPro.ipa Payload
+          set -euo pipefail
+          test -s App.swift
+          test -s icon.png
+          python3 - <<'PY'
+          import struct
+          with open("icon.png", "rb") as f:
+              header = f.read(24)
+          if header[:8] != b"\x89PNG\r\n\x1a\n":
+              raise SystemExit("icon.png is not a valid PNG")
+          width, height = struct.unpack(">II", header[16:24])
+          if (width, height) != (1024, 1024):
+              raise SystemExit(f"App Store icon must be 1024x1024; got {width}x{height}")
+          PY
+
+      - name: Build unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="Payload/ScanPro.app"
+          ASSET="BuildAssets.xcassets"
+          ICONSET="$ASSET/AppIcon.appiconset"
+          rm -rf Payload "$ASSET" ScanPro.ipa
+          mkdir -p "$APP" "$ICONSET"
+          cp icon.png "$ICONSET/AppIcon.png"
+          cat > "$ICONSET/Contents.json" <<'JSON'
+          {
+            "images": [
+              {
+                "filename": "AppIcon.png",
+                "idiom": "universal",
+                "platform": "ios",
+                "size": "1024x1024"
+              }
+            ],
+            "info": { "author": "xcode", "version": 1 }
+          }
+          JSON
+
+          xcrun --sdk iphoneos swiftc \
+            -target arm64-apple-ios17.0 \
+            -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -parse-as-library \
+            App.swift \
+            -o "$APP/ScanPro"
+
+          xcrun actool "$ASSET" \
+            --compile "$APP" \
+            --platform iphoneos \
+            --target-device iphone \
+            --minimum-deployment-target 17.0 \
+            --app-icon AppIcon \
+            --output-partial-info-plist "$RUNNER_TEMP/actool-info.plist"
+
+          cat > "$APP/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleExecutable</key><string>ScanPro</string>
+            <key>CFBundleIdentifier</key><string>com.example.myscanner</string>
+            <key>CFBundleName</key><string>ScanPro</string>
+            <key>CFBundleDisplayName</key><string>ScanPro</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>MinimumOSVersion</key><string>17.0</string>
+            <key>LSRequiresIPhoneOS</key><true/>
+            <key>UIDeviceFamily</key><array><integer>1</integer></array>
+            <key>NSCameraUsageDescription</key><string>Камера нужна для сканирования документов.</string>
+            <key>NSPhotoLibraryUsageDescription</key><string>Доступ к фотографиям нужен, чтобы импортировать страницы.</string>
+            <key>NSPhotoLibraryAddUsageDescription</key><string>Доступ нужен для сохранения отсканированных документов.</string>
+            <key>UILaunchScreen</key><dict/>
+          </dict></plist>
+          PLIST
+          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/actool-info.plist" "$APP/Info.plist"
+          plutil -lint "$APP/Info.plist"
+          test -x "$APP/ScanPro"
+          test -s "$APP/Assets.car"
+          (cd Payload && /usr/bin/zip -qry ../ScanPro.ipa ScanPro.app)
+          test -s ScanPro.ipa
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ScanPro
+          name: ScanPro-unsigned-IPA
           path: ScanPro.ipa
+          if-no-files-found: error

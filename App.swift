@@ -201,9 +201,20 @@ struct Page {
     var image: UIImage
     var quad: [CGPoint]
     var turns = 0
+    var curved = UserDefaults.standard.bool(forKey: "book")
+    var sharpen = true
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
     var bends = [CGPoint](repeating: .zero, count: 4)
     var filter = ScanFilter(rawValue: UserDefaults.standard.integer(forKey: "filter")) ?? .document
+
+    /// Уже обработанная страница из PDF: рамка по краям, повторно не улучшаем.
+    init(existing source: UIImage) {
+        image = source
+        quad = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        filter = .original
+        curved = false
+        sharpen = false
+    }
 
     init(_ source: UIImage) {
         image = upright(source)
@@ -352,7 +363,7 @@ struct Page {
         }
         let sharp = CIFilter.sharpenLuminance()
         sharp.inputImage = out
-        sharp.sharpness = 0.7
+        sharp.sharpness = sharpen ? 0.7 : 0
         out = sharp.outputImage?.cropped(to: out.extent) ?? out
         if filter == .blackWhite {
             let threshold = CIFilter.colorThreshold()
@@ -782,6 +793,7 @@ struct Editor: View {
     let next: () -> Void
     let save: () -> Void
     let close: () -> Void
+    var existing = false
     @State private var cropping = true
     @State private var result: UIImage?
     @State private var version = 0
@@ -798,7 +810,7 @@ struct Editor: View {
                     ForEach(ScanFilter.allCases, id: \.self) { option in
                         Button(option.title) {
                             page.filter = option
-                            UserDefaults.standard.set(option.rawValue, forKey: "filter")
+                            if !existing { UserDefaults.standard.set(option.rawValue, forKey: "filter") }
                             cropping = false
                             refresh()
                         }
@@ -820,7 +832,7 @@ struct Editor: View {
             }
             Spacer()
             HStack {
-                tool("Переснять", "camera", retake)
+                if !existing { tool("Переснять", "camera", retake) }
                 tool(cropping ? "Готово" : "Обрезать", cropping ? "checkmark" : "crop") {
                     cropping.toggle()
                     refresh()
@@ -831,13 +843,24 @@ struct Editor: View {
                     refresh()
                 }
             }
+            if cropping {
+                Picker("Стороны", selection: Binding(get: { page.curved }, set: { value in
+                    page.curved = value
+                    if !value { page.bends = [CGPoint](repeating: .zero, count: 4) }
+                })) {
+                    Text("Прямые").tag(false)
+                    Text("Дуга (книга)").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 60)
+            }
             if cropping && page.bends.contains(where: { $0 != .zero }) {
                 Button("Убрать изгиб рамки") { page.bends = [CGPoint](repeating: .zero, count: 4) }
             }
             HStack {
-                Button("Продолжить", action: next).buttonStyle(.bordered)
+                Button(existing ? "Отмена" : "Продолжить", action: existing ? close : next).buttonStyle(.bordered)
                 Spacer()
-                Button("Сохранить PDF", action: save).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                Button(existing ? "Применить" : "Сохранить PDF", action: save).buttonStyle(.borderedProminent).foregroundStyle(.black)
             }
             .controlSize(.large)
             .padding()
@@ -865,7 +888,13 @@ struct Editor: View {
                         .contentShape(Rectangle())
                         .position(x: page.edge(e, 0.5).x * geo.size.width, y: page.edge(e, 0.5).y * geo.size.height)
                         .gesture(DragGesture(coordinateSpace: .named("crop"))
-                            .onChanged { v in moveEdge(e, by: v.translation, in: geo.size) }
+                            .onChanged { v in
+                                if page.curved {
+                                    bendEdge(e, to: v.location, in: geo.size)
+                                } else {
+                                    moveEdge(e, by: v.translation, in: geo.size)
+                                }
+                            }
                             .onEnded { _ in dragStart = nil })
                 }
                 ForEach(0..<4, id: \.self) { i in
@@ -881,6 +910,14 @@ struct Editor: View {
             }
             .coordinateSpace(name: "crop")
         }
+    }
+
+    /// Режим «Книга»: середина стороны тянется дугой, углы стоят на месте.
+    func bendEdge(_ e: Int, to location: CGPoint, in size: CGSize) {
+        let a = page.quad[Page.edges[e].0], b = page.quad[Page.edges[e].1]
+        let x = min(1, max(0, location.x / max(1, size.width)))
+        let y = min(1, max(0, location.y / max(1, size.height)))
+        page.bends[e] = CGPoint(x: x - (a.x + b.x) / 2, y: y - (a.y + b.y) / 2)
     }
 
     /// Двигает всю сторону параллельно самой себе: оба угла сдвигаются по перпендикуляру.
@@ -1345,16 +1382,35 @@ struct DocumentView: View {
     @State private var working = false
     @State private var showPages = false
     @State private var signing = false
+    @State private var editing: EditTarget?
+    @State private var sidebar = true
+    @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
 
+    // вынесено отдельно, чтобы компилятору было легче проверять типы
+    var content: some View {
+        HStack(spacing: 0) {
+            if sidebar && pageList.count > 1 {
+                PageSidebar(pages: pageList,
+                            open: { holder.view.go(to: $0) },
+                            reorder: { reorder($0) })
+                    .frame(width: 96)
+                Divider()
+            }
+            PDFScreen(holder: holder)
+        }
+    }
+
     var body: some View {
-        PDFScreen(holder: holder)
+        content
             .navigationTitle(url.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                Button { sidebar.toggle() } label: { Label("Лента страниц", systemImage: "sidebar.left") }
                 ShareLink(item: url)
                 Menu {
                     Section("Текущая страница") {
+                        Button { editBorders() } label: { Label("Настроить границы", systemImage: "crop") }
                         Button { rotate() } label: { Label("Повернуть на 90°", systemImage: "rotate.right") }
                         Button { duplicate() } label: { Label("Дублировать страницу", systemImage: "plus.square.on.square") }
                         Button { signing = true } label: { Label("Подписать", systemImage: "signature") }
@@ -1377,12 +1433,17 @@ struct DocumentView: View {
                     PageOrganizer(document: document, apply: reorder)
                 }
             }
+            .fullScreenCover(item: $editing) { target in
+                CropExisting(page: target.edit, number: target.number,
+                             apply: { replace(target.source, with: $0) })
+            }
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
             .sheet(item: $recognized) { TextSheet(text: $0.value) }
             .onAppear {
                 guard holder.view.document == nil else { return }
                 holder.view.document = PDFDocument(url: url)
                 holder.view.setNeedsLayout()
+                refreshPages()
             }
             .onChange(of: picked) { _, items in
                 if items.isEmpty { return }
@@ -1437,7 +1498,6 @@ struct DocumentView: View {
         while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
         for page in pages { doc.insert(page, at: doc.pageCount) }
         save()
-        if let first = doc.page(at: 0) { holder.view.go(to: first) }
     }
 
     /// Впечатывает подпись внизу текущей страницы. Текст страницы остаётся текстом.
@@ -1470,6 +1530,42 @@ struct DocumentView: View {
         doc.insert(signed, at: index)
         save()
         holder.view.go(to: signed)
+    }
+
+    func refreshPages() {
+        guard let doc = holder.view.document else { return }
+        pageList = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+    }
+
+    func editBorders() {
+        guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
+        let box = page.bounds(for: .mediaBox)
+        let turned = page.rotation % 180 != 0
+        let size = turned ? CGSize(width: box.height, height: box.width) : box.size
+        let scale = 3400 / max(size.width, size.height, 1)
+        let rendered = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
+        editing = EditTarget(source: page, edit: Page(existing: upright(rendered)), number: doc.index(for: page) + 1)
+    }
+
+    func replace(_ old: PDFPage, with edit: Page) {
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            let pdf: Data? = await runInBackground { () -> Data? in
+                PDFFileBuilder.pageData(edit.render())
+            }
+            guard let pdf, let source = PDFDocument(data: pdf), let page = source.page(at: 0),
+                  let doc = holder.view.document else {
+                failed = true
+                return
+            }
+            let index = doc.index(for: old)
+            holders.append(source)
+            doc.removePage(at: index)
+            doc.insert(page, at: index)
+            save()
+            holder.view.go(to: page)
+        }
     }
 
     func recognize() {
@@ -1548,6 +1644,7 @@ struct DocumentView: View {
     func save() {
         holder.view.layoutDocumentView()
         guard let document = holder.view.document else { return }
+        refreshPages()
         if !PDFDocumentStore.writeAtomically(document, to: url) {
             failed = true
         }
@@ -1852,5 +1949,78 @@ struct SignaturePad: View {
         }
         apply(image, position)
         dismiss()
+    }
+}
+
+struct EditTarget: Identifiable {
+    let id = UUID()
+    let source: PDFPage
+    let edit: Page
+    let number: Int
+}
+
+struct CropExisting: View {
+    @State var page: Page
+    let number: Int
+    let apply: (Page) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Editor(page: $page, count: number,
+               retake: {}, next: {},
+               save: {
+                   apply(page)
+                   dismiss()
+               },
+               close: { dismiss() },
+               existing: true)
+    }
+}
+
+/// Лента миниатюр слева: тап открывает лист, долгое нажатие и перетаскивание меняет порядок.
+struct PageSidebar: View {
+    let pages: [PDFPage]
+    let open: (PDFPage) -> Void
+    let reorder: ([PDFPage]) -> Void
+
+    var body: some View {
+        List {
+            ForEach(pages, id: \.self) { page in
+                VStack(spacing: 4) {
+                    SidebarThumbnail(page: page, rotation: page.rotation)
+                    Text("\((pages.firstIndex(of: page) ?? 0) + 1)").font(.caption2)
+                }
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { open(page) }
+                .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+            }
+            .onMove { from, to in
+                var changed = pages
+                changed.move(fromOffsets: from, toOffset: to)
+                reorder(changed)
+            }
+        }
+        .listStyle(.plain)
+    }
+}
+
+struct SidebarThumbnail: View {
+    let page: PDFPage
+    let rotation: Int
+    @State private var image: UIImage?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                Color.gray.opacity(0.2)
+            }
+        }
+        .frame(width: 72, height: 96)
+        .task(id: rotation) {
+            image = page.thumbnail(of: CGSize(width: 144, height: 192), for: .mediaBox)
+        }
     }
 }

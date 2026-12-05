@@ -2774,9 +2774,7 @@ struct PageFilmstrip: View {
                                                 move(targetPage)
                                             }
                                             .onEnded { value in
-                                                guard draggingID == identifier else { return }
-                                                if trashFrame.contains(value.location) { delete(page) }
-                                                draggingID = nil
+                                                finishPageDrag(identifier, page: page, at: value.location)
                                             }
                                     )
                                 Text("\(index + 1)")
@@ -2802,6 +2800,13 @@ struct PageFilmstrip: View {
         guard selected.isEmpty else { return }
         draggingID = identifier
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    }
+
+    private func finishPageDrag(_ identifier: ObjectIdentifier, page: PDFPage, at location: CGPoint) {
+        guard draggingID == identifier else { return }
+        let shouldDelete = trashFrame.contains(location)
+        draggingID = nil
+        if shouldDelete { delete(page) }
     }
 
     private func handleTap(identifier: ObjectIdentifier, index: Int) {

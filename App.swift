@@ -63,9 +63,11 @@ enum PDFFileBuilder {
         UIImage(cgImage: cgImage).draw(in: CGRect(x: (pageRect.width - size.width) / 2,
                                                   y: (pageRect.height - size.height) / 2,
                                                   width: size.width, height: size.height))
-        addTextLayer(cgImage, in: CGRect(x: (pageRect.width - size.width) / 2,
+        if UserDefaults.standard.bool(forKey: "textLayer") {
+            addTextLayer(cgImage, in: CGRect(x: (pageRect.width - size.width) / 2,
                                          y: (pageRect.height - size.height) / 2,
                                          width: size.width, height: size.height), context: context.cgContext)
+        }
     }
 
     /// Невидимый распознанный текст поверх картинки: его можно искать и выделять.
@@ -102,7 +104,7 @@ enum PDFFileBuilder {
     }
 
     @discardableResult
-    static func write(imageURLs: [URL], to destination: URL) throws -> Int {
+    static func write(imageURLs: [URL], to destination: URL, progress: ((Int) -> Void)? = nil) throws -> Int {
         let temporary = destination.deletingLastPathComponent()
             .appendingPathComponent(".scanpro-\(UUID().uuidString).pdf")
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
@@ -112,10 +114,13 @@ enum PDFFileBuilder {
             try renderer.writePDF(to: temporary) { context in
                 for imageURL in imageURLs {
                     autoreleasepool {
-                        guard let image = UIImage(contentsOfFile: imageURL.path),
-                              let cgImage = image.cgImage else { return }
+                        // JPEG кладётся в PDF как есть, без распаковки и повторного сжатия
+                        guard let provider = CGDataProvider(url: imageURL as CFURL),
+                              let cgImage = CGImage(jpegDataProviderSource: provider, decode: nil,
+                                                    shouldInterpolate: true, intent: .defaultIntent) else { return }
                         draw(cgImage, in: context)
                         written += 1
+                        progress?(written)
                     }
                 }
             }
@@ -141,8 +146,38 @@ func corners(_ r: VNRectangleObservation) -> [CGPoint] {
     [r.topLeft, r.topRight, r.bottomRight, r.bottomLeft].map { CGPoint(x: $0.x, y: 1 - $0.y) }
 }
 
+/// Берём только лист, который накрывает центр кадра. Всё, что висит или лежит сбоку, игнорируем.
+func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGPoint]? {
+    func atCenter(_ points: [CGPoint]) -> Bool {
+        var path = Path()
+        path.addLines(points)
+        path.closeSubpath()
+        return path.contains(CGPoint(x: 0.5, y: 0.5))
+    }
+    let segmentation = VNDetectDocumentSegmentationRequest()
+    try? handler.perform([segmentation])
+    if let found = segmentation.results?.first, found.confidence > confidence {
+        let points = corners(found)
+        if atCenter(points) { return points }
+    }
+    // нейросеть выбрала не тот лист: ищем все прямоугольники и берём тот, что в центре
+    let rectangles = VNDetectRectanglesRequest()
+    rectangles.maximumObservations = 12
+    rectangles.minimumSize = 0.2
+    rectangles.minimumAspectRatio = 0.3
+    rectangles.maximumAspectRatio = 1
+    rectangles.quadratureTolerance = 30
+    rectangles.minimumConfidence = 0.5
+    try? handler.perform([rectangles])
+    func area(_ r: VNRectangleObservation) -> CGFloat { r.boundingBox.width * r.boundingBox.height }
+    return (rectangles.results ?? [])
+        .filter { atCenter(corners($0)) && area($0) < 0.95 }
+        .max { area($0) < area($1) }
+        .map { corners($0) }
+}
+
 func upright(_ img: UIImage) -> UIImage {
-    let k = min(1, 3200 / max(img.size.width, img.size.height))
+    let k = min(1, 4800 / max(img.size.width, img.size.height))
     let size = CGSize(width: img.size.width * k, height: img.size.height * k)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
@@ -172,9 +207,9 @@ struct Page {
 
     init(_ source: UIImage) {
         image = upright(source)
-        let request = VNDetectDocumentSegmentationRequest()
-        if let cg = image.cgImage { try? VNImageRequestHandler(cgImage: cg).perform([request]) }
-        if let r = request.results?.first, r.confidence > 0.5 { quad = corners(r) } else { quad = fullQuad }
+        var detected: [CGPoint]?
+        if let cg = image.cgImage { detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.5) }
+        quad = detected ?? fullQuad
         if UserDefaults.standard.bool(forKey: "book") && quad != fullQuad { autoBend() }
     }
 
@@ -317,7 +352,7 @@ struct Page {
         }
         let sharp = CIFilter.sharpenLuminance()
         sharp.inputImage = out
-        sharp.sharpness = 0.5
+        sharp.sharpness = 0.7
         out = sharp.outputImage?.cropped(to: out.extent) ?? out
         if filter == .blackWhite {
             let threshold = CIFilter.colorThreshold()
@@ -340,6 +375,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     @Published var flash = UserDefaults.standard.integer(forKey: "flash") {
         didSet { UserDefaults.standard.set(flash, forKey: "flash") }
     }
+    @Published var zoom: CGFloat = 1
     var onPhoto: ((UIImage) -> Void)?
     let session = AVCaptureSession()
     private let photo = AVCapturePhotoOutput()
@@ -381,6 +417,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         photo.maxPhotoQualityPrioritization = .quality
         if (try? device.lockForConfiguration()) != nil {
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            device.videoZoomFactor = 1
             device.unlockForConfiguration()
         }
         video.alwaysDiscardsLateVideoFrames = true
@@ -390,7 +427,22 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             if let c, c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
         }
         session.commitConfiguration()
+        let sizes = device.activeFormat.supportedMaxPhotoDimensions
+        if let largest = sizes.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
+            photo.maxPhotoDimensions = largest
+        }
         configured = true
+    }
+
+    func setZoom(_ value: CGFloat) {
+        zoom = value
+        queue.async {
+            guard let device = (self.session.inputs.first as? AVCaptureDeviceInput)?.device,
+                  (try? device.lockForConfiguration()) != nil else { return }
+            device.videoZoomFactor = min(value, device.activeFormat.videoMaxZoomFactor)
+            device.unlockForConfiguration()
+            self.stable = 0
+        }
     }
 
     func shoot() { queue.async { self.capture() } }
@@ -398,7 +450,22 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private func capture() {
         if busy || !session.isRunning { return }
         busy = true
+        takeWhenSharp(attempt: 0)
+    }
+
+    // не щёлкаем, пока камера ещё наводится (ждём не дольше 2 секунд)
+    private func takeWhenSharp(attempt: Int) {
+        guard session.isRunning else {
+            busy = false
+            return
+        }
+        let device = (session.inputs.first as? AVCaptureDeviceInput)?.device
+        if attempt < 20, let device, device.isAdjustingFocus || device.isAdjustingExposure {
+            queue.asyncAfter(deadline: .now() + 0.1) { self.takeWhenSharp(attempt: attempt + 1) }
+            return
+        }
         let settings = AVCapturePhotoSettings()
+        settings.maxPhotoDimensions = photo.maxPhotoDimensions
         settings.photoQualityPrioritization = .quality
         let wanted: [AVCaptureDevice.FlashMode] = [.off, .on, .auto]
         let mode = wanted[min(max(UserDefaults.standard.integer(forKey: "flash"), 0), 2)]
@@ -408,20 +475,53 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let request = VNDetectDocumentSegmentationRequest()
-        try? VNImageRequestHandler(cvPixelBuffer: buffer).perform([request])
-        var found: [CGPoint]?
-        if let r = request.results?.first, r.confidence > 0.8 { found = corners(r) }
+        let found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
         if let found, last.count == 4, zip(found, last).allSatisfy({ hypot($0.x - $1.x, $0.y - $1.y) < 0.02 }) {
             stable += 1
         } else {
             stable = 0
         }
         last = found ?? []
+        if stable == 4, let found { focus(on: found) }
         DispatchQueue.main.async {
             self.quad = found
             if self.auto && self.stable > 15 && Date() > self.readyAt { self.shoot() }
         }
+    }
+
+    private var manualFocusUntil = Date.distantPast
+
+    /// Фокус по касанию. point — доли кадра на портретном экране.
+    func focus(at point: CGPoint) {
+        queue.async {
+            self.manualFocusUntil = Date().addingTimeInterval(5)
+            self.stable = 0
+            self.apply(focus: point)
+        }
+    }
+
+    private func apply(focus point: CGPoint) {
+        guard let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+              (try? device.lockForConfiguration()) != nil else { return }
+        // координаты камеры повёрнуты на 90° относительно портретного экрана
+        let target = CGPoint(x: point.y, y: 1 - point.x)
+        if device.isFocusPointOfInterestSupported && device.isFocusModeSupported(.continuousAutoFocus) {
+            device.focusPointOfInterest = target
+            device.focusMode = .continuousAutoFocus
+        }
+        if device.isExposurePointOfInterestSupported && device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposurePointOfInterest = target
+            device.exposureMode = .continuousAutoExposure
+        }
+        device.unlockForConfiguration()
+    }
+
+    // фокус чуть дальше середины листа, чтобы дальние строки не мылились
+    private func focus(on quad: [CGPoint]) {
+        guard Date() > manualFocusUntil else { return }
+        let x = quad.map { $0.x }.reduce(0, +) / 4
+        let top = (quad[0].y + quad[1].y) / 2, bottom = (quad[2].y + quad[3].y) / 2
+        apply(focus: CGPoint(x: x, y: top + (bottom - top) * 0.4))
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
@@ -481,6 +581,8 @@ struct ScanFlow: View {
     @State private var failed = false
     @State private var confirmExit = false
     @State private var busy = false
+    @State private var status = "Обрабатываю…"
+    @AppStorage("textLayer") private var textLayer = false
     @AppStorage("book") private var book = false
 
     var body: some View {
@@ -500,7 +602,7 @@ struct ScanFlow: View {
         .disabled(busy)
         .overlay {
             if busy {
-                ProgressView("Обрабатываю…")
+                ProgressView(status)
                     .padding()
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
@@ -554,13 +656,35 @@ struct ScanFlow: View {
             Spacer()
             Preview(session: camera.session)
                 .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .overlay { Image(systemName: "plus").foregroundStyle(.white.opacity(0.7)) }
+                .overlay {
+                    GeometryReader { geo in
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .gesture(SpatialTapGesture().onEnded { tap in
+                                camera.focus(at: CGPoint(x: tap.location.x / max(1, geo.size.width),
+                                                         y: tap.location.y / max(1, geo.size.height)))
+                            })
+                    }
+                }
                 .overlay {
                     if let q = camera.quad {
-                        Quad(points: q).fill(Color.mint.opacity(0.2))
-                        Quad(points: q).stroke(Color.mint, lineWidth: 3)
+                        // рамка не должна перехватывать касания для фокуса
+                        Quad(points: q).fill(Color.mint.opacity(0.2)).allowsHitTesting(false)
+                        Quad(points: q).stroke(Color.mint, lineWidth: 3).allowsHitTesting(false)
                     }
                 }
             if camera.denied { Text("Разреши камеру в Настройках айфона") }
+            Picker("Зум", selection: Binding(get: { camera.zoom }, set: { camera.setZoom($0) })) {
+                Text("1×").tag(CGFloat(1))
+                Text("2×").tag(CGFloat(2))
+                Text("3×").tag(CGFloat(3))
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 100)
+            Toggle("Выделяемый текст в PDF (медленнее)", isOn: $textLayer)
+                .font(.footnote)
+                .padding(.horizontal, 40)
             Picker("Режим", selection: $book) {
                 Text("Документ").tag(false)
                 Text("Книга").tag(true)
@@ -606,7 +730,7 @@ struct ScanFlow: View {
         let ok = await runInBackground { () -> Bool in
             defer { ciContext.clearCaches() }
             try? FileManager.default.createDirectory(at: draftDir, withIntermediateDirectories: true)
-            guard let data = page.render().jpegData(compressionQuality: 0.92) else { return false }
+            guard let data = page.render().jpegData(compressionQuality: 0.95) else { return false }
             return (try? data.write(to: url, options: .atomic)) != nil
         }
         if ok {
@@ -625,7 +749,21 @@ struct ScanFlow: View {
         defer { busy = false }
         let sources = pages
         let destination = freeURL("Скан \(stamp())")
-        let count = await runInBackground { (try? PDFFileBuilder.write(imageURLs: sources, to: destination)) ?? 0 }
+        let total = sources.count
+        status = "Сохраняю…"
+        UIApplication.shared.isIdleTimerDisabled = true // экран не гаснет посреди сохранения
+        defer {
+            UIApplication.shared.isIdleTimerDisabled = false
+            status = "Обрабатываю…"
+        }
+        let report: (Int) -> Void = { page in
+            DispatchQueue.main.async {
+                if busy { status = "Страница \(page) из \(total)" }
+            }
+        }
+        let count = await runInBackground {
+            (try? PDFFileBuilder.write(imageURLs: sources, to: destination, progress: report)) ?? 0
+        }
         guard count == sources.count, count > 0 else {
             try? FileManager.default.removeItem(at: destination)
             failed = true
@@ -647,6 +785,7 @@ struct Editor: View {
     @State private var cropping = true
     @State private var result: UIImage?
     @State private var version = 0
+    @State private var dragStart: [CGPoint]?
 
     var body: some View {
         VStack {
@@ -692,6 +831,9 @@ struct Editor: View {
                     refresh()
                 }
             }
+            if cropping && page.bends.contains(where: { $0 != .zero }) {
+                Button("Убрать изгиб рамки") { page.bends = [CGPoint](repeating: .zero, count: 4) }
+            }
             HStack {
                 Button("Продолжить", action: next).buttonStyle(.bordered)
                 Spacer()
@@ -722,12 +864,9 @@ struct Editor: View {
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                         .position(x: page.edge(e, 0.5).x * geo.size.width, y: page.edge(e, 0.5).y * geo.size.height)
-                        .gesture(DragGesture(coordinateSpace: .named("crop")).onChanged { v in
-                            let a = page.quad[Page.edges[e].0], b = page.quad[Page.edges[e].1]
-                            let x = min(1, max(0, v.location.x / geo.size.width))
-                            let y = min(1, max(0, v.location.y / geo.size.height))
-                            page.bends[e] = CGPoint(x: x - (a.x + b.x) / 2, y: y - (a.y + b.y) / 2)
-                        })
+                        .gesture(DragGesture(coordinateSpace: .named("crop"))
+                            .onChanged { v in moveEdge(e, by: v.translation, in: geo.size) }
+                            .onEnded { _ in dragStart = nil })
                 }
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
@@ -741,6 +880,32 @@ struct Editor: View {
                 }
             }
             .coordinateSpace(name: "crop")
+        }
+    }
+
+    /// Двигает всю сторону параллельно самой себе: оба угла сдвигаются по перпендикуляру.
+    func moveEdge(_ e: Int, by translation: CGSize, in size: CGSize) {
+        if dragStart == nil { dragStart = page.quad }
+        guard let start = dragStart, size.width > 0, size.height > 0 else { return }
+        let i = Page.edges[e].0, j = Page.edges[e].1
+        let dx = (start[j].x - start[i].x) * size.width
+        let dy = (start[j].y - start[i].y) * size.height
+        let length = max(1, hypot(dx, dy))
+        let nx = -dy / length, ny = dx / length
+        let distance = translation.width * nx + translation.height * ny
+        let step = CGPoint(x: nx / size.width, y: ny / size.height)
+        // ограничиваем сдвиг так, чтобы оба угла остались на фото и линия не перекосилась
+        var low = -CGFloat.greatestFiniteMagnitude, high = CGFloat.greatestFiniteMagnitude
+        for p in [start[i], start[j]] {
+            for (value, delta) in [(p.x, step.x), (p.y, step.y)] where abs(delta) > 0.000001 {
+                let first = -value / delta, second = (1 - value) / delta
+                low = max(low, min(first, second))
+                high = min(high, max(first, second))
+            }
+        }
+        let d = min(high, max(low, distance))
+        for k in [i, j] {
+            page.quad[k] = CGPoint(x: start[k].x + step.x * d, y: start[k].y + step.y * d)
         }
     }
 
@@ -1546,7 +1711,7 @@ func compressPDF(_ url: URL, to destination: URL) -> String {
         return written == document.pageCount ? "Файл уже компактный, копия не нужна." : failure
     }
     let format = { (n: Int) in ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
-    return "Готово: было \(format(before)), стало \(format(after)). Оригинал на месте. Текст в копии распознан заново."
+    return "Готово: было \(format(before)), стало \(format(after)). Оригинал на месте."
 }
 
 @MainActor

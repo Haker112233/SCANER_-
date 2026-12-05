@@ -895,15 +895,23 @@ struct DocumentView: View {
     }
 
     func duplicate() {
-        guard let doc = holder.view.document,
-              let page = holder.view.currentPage,
-              let data = page.dataRepresentation(),
-              let copy = PDFPage(data: data) else { return }
-        let index = doc.index(for: page)
-        doc.insert(copy, at: index + 1)
-        save()
-        if let inserted = doc.page(at: index + 1) { holder.view.go(to: inserted) }
+    guard let doc = holder.view.document,
+          let page = holder.view.currentPage,
+          let data = page.dataRepresentation,
+          let copyDocument = PDFDocument(data: data),
+          let copy = copyDocument.page(at: 0) else {
+        return
     }
+
+    let index = doc.index(for: page)
+    doc.insert(copy, at: index + 1)
+
+    save()
+
+    if let inserted = doc.page(at: index + 1) {
+        holder.view.go(to: inserted)
+    }
+}
 
     func exportCurrentPage() {
         guard let doc = holder.view.document,

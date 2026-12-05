@@ -42,6 +42,53 @@ struct Page {
         let request = VNDetectDocumentSegmentationRequest()
         if let cg = image.cgImage { try? VNImageRequestHandler(cgImage: cg).perform([request]) }
         if let r = request.results?.first, r.confidence > 0.5 { quad = corners(r) } else { quad = fullQuad }
+        if UserDefaults.standard.bool(forKey: "book") && quad != fullQuad { autoBend() }
+    }
+
+    // режим «Книга»: ищем, где реально проходит край листа, и гнём рамку по нему
+    mutating func autoBend() {
+        guard let cg = image.cgImage else { return }
+        let w = 800, h = max(1, 800 * cg.height / max(1, cg.width))
+        var gray = [UInt8](repeating: 0, count: w * h)
+        gray.withUnsafeMutableBytes { buffer in
+            if let ctx = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) {
+                ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+        }
+        func lum(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+            CGFloat(gray[min(h - 1, max(0, Int(y))) * w + min(w - 1, max(0, Int(x)))])
+        }
+        let pts = quad.map { CGPoint(x: $0.x * CGFloat(w), y: $0.y * CGFloat(h)) }
+        let center = CGPoint(x: pts.map { $0.x }.reduce(0, +) / 4, y: pts.map { $0.y }.reduce(0, +) / 4)
+        let reach = w / 12
+        for i in 0..<4 {
+            let a = pts[Page.edges[i].0], b = pts[Page.edges[i].1]
+            let length = max(1, hypot(b.x - a.x, b.y - a.y))
+            var n = CGPoint(x: -(b.y - a.y) / length, y: (b.x - a.x) / length)
+            if n.x * ((a.x + b.x) / 2 - center.x) + n.y * ((a.y + b.y) / 2 - center.y) < 0 { n = CGPoint(x: -n.x, y: -n.y) }
+            var found: [CGFloat] = []
+            for t in [0.25, 0.375, 0.5, 0.625, 0.75] as [CGFloat] {
+                let p = CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+                var best: CGFloat = 18
+                var offset: CGFloat?
+                for step in -reach...reach {
+                    let d = CGFloat(step)
+                    let inside = lum(p.x + n.x * (d - 4), p.y + n.y * (d - 4))
+                    let outside = lum(p.x + n.x * (d + 4), p.y + n.y * (d + 4))
+                    // край: изнутри бумага светлее, чем снаружи; дальние находки штрафуем
+                    let score = inside - outside - abs(d) * 0.2
+                    if score > best {
+                        best = score
+                        offset = d
+                    }
+                }
+                if let offset { found.append(offset / (4 * t * (1 - t))) }
+            }
+            if found.count < 3 { continue }
+            let median = found.sorted()[found.count / 2]
+            bends[i] = CGPoint(x: n.x * median / CGFloat(w), y: n.y * median / CGFloat(h))
+        }
     }
 
     static let edges = [(0, 1), (1, 2), (3, 2), (0, 3)]
@@ -143,7 +190,10 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     @Published var quad: [CGPoint]?
     @Published var denied = false
     @Published var auto = true
-    @Published var torch = false
+    // 0 выкл, 1 вкл, 2 авто; запоминается между страницами и запусками
+    @Published var flash = UserDefaults.standard.integer(forKey: "flash") {
+        didSet { UserDefaults.standard.set(flash, forKey: "flash") }
+    }
     var onPhoto: ((UIImage) -> Void)?
     let session = AVCaptureSession()
     private let photo = AVCapturePhotoOutput()
@@ -171,7 +221,6 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func stop() {
-        torch = false
         queue.async { self.session.stopRunning() }
     }
 
@@ -198,13 +247,6 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         configured = true
     }
 
-    func toggleTorch() {
-        guard let d = AVCaptureDevice.default(for: .video), d.hasTorch, (try? d.lockForConfiguration()) != nil else { return }
-        torch.toggle()
-        d.torchMode = torch ? .on : .off
-        d.unlockForConfiguration()
-    }
-
     func shoot() { queue.async { self.capture() } }
 
     private func capture() {
@@ -212,6 +254,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         busy = true
         let settings = AVCapturePhotoSettings()
         settings.photoQualityPrioritization = .quality
+        let wanted: [AVCaptureDevice.FlashMode] = [.off, .on, .auto]
+        let mode = wanted[min(max(UserDefaults.standard.integer(forKey: "flash"), 0), 2)]
+        if photo.supportedFlashModes.contains(mode) { settings.flashMode = mode }
         photo.capturePhoto(with: settings, delegate: self)
     }
 
@@ -278,6 +323,7 @@ struct ScanFlow: View {
     @State private var picked: PhotosPickerItem?
     @State private var failed = false
     @State private var confirmExit = false
+    @AppStorage("book") private var book = false
 
     var body: some View {
         ZStack {
@@ -324,7 +370,16 @@ struct ScanFlow: View {
                 Spacer()
                 Button(camera.auto ? "Авто" : "Вручную") { camera.auto.toggle() }
                 Spacer()
-                Button { camera.toggleTorch() } label: { Image(systemName: camera.torch ? "bolt.fill" : "bolt.slash") }
+                Menu {
+                    Picker("Вспышка", selection: $camera.flash) {
+                        Text("Выключена").tag(0)
+                        Text("Включена").tag(1)
+                        Text("Авто").tag(2)
+                    }
+                } label: {
+                    Image(systemName: ["bolt.slash", "bolt.fill", "bolt.badge.a"][min(max(camera.flash, 0), 2)])
+                        .frame(width: 44, height: 44)
+                }
             }
             .font(.title3)
             .padding()
@@ -338,6 +393,12 @@ struct ScanFlow: View {
                     }
                 }
             if camera.denied { Text("Разреши камеру в Настройках айфона") }
+            Picker("Режим", selection: $book) {
+                Text("Документ").tag(false)
+                Text("Книга").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 60)
             Spacer()
             HStack {
                 PhotosPicker(selection: $picked, matching: .images) { Image(systemName: "photo").font(.title) }

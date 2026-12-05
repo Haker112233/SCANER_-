@@ -15,6 +15,52 @@ struct ScannerApp: App {
     var body: some Scene { WindowGroup { LockGate().preferredColorScheme(.dark).tint(.mint) } }
 }
 
+/// Использует системный язык с поддержкой русского и английского; русский — резервный.
+enum AppLanguage {
+    static let supported = ["ru", "en", "es", "fr", "de", "it", "pt", "zh-Hans", "ja", "ar"]
+    static var current: String {
+        if let selected = UserDefaults.standard.string(forKey: "appLanguage"), selected != "system", supported.contains(selected) {
+            return selected
+        }
+        let preferred = Locale.preferredLanguages.first.map { Locale(identifier: $0).languageCode?.identifier }
+        guard let preferred else { return "ru" }
+        if preferred == "zh" { return "zh-Hans" }
+        if supported.contains(preferred) { return preferred }
+        return "ru"
+    }
+
+    static func text(_ key: String) -> String {
+        let language = current
+        let bundle = Bundle.main
+        if let path = bundle.path(forResource: language, ofType: "lproj"),
+           let localized = Bundle(path: path)?.localizedString(forKey: key, value: nil, table: nil),
+           localized != key { return localized }
+        return translations[language]?[key] ?? translations["ru"]?[key] ?? key
+    }
+
+    static let translations: [String: [String: String]] = [
+        "ru": ["select.all":"Выбрать всё", "select.none":"Снять всё", "share":"Отправить", "page.organizer":AppLanguage.text("page.order"), "file.order":AppLanguage.text("file.order"), "open":AppLanguage.text("open"), "compress.copy":AppLanguage.text("compress.copy"), "share.action":AppLanguage.text("share.action"), "search.empty":AppLanguage.text("search.empty"), "search.try":AppLanguage.text("search.try"), "search.progress":AppLanguage.text("search.progress"), "working":AppLanguage.text("working"), "merge.progress":"Объединяю PDF…", "scan.saved":"Объединённый PDF сохранён: %@", "no.documents":"Документов пока нет", "delete.error":"Не удалось удалить файл.", "photo.error.title":"Часть фото не получилось обработать", "merge.error.title":"Не удалось объединить PDF", "merge.error.message":"Выберите минимум два PDF-файла. Проверьте, что файлы не повреждены и доступны для чтения.", "delete.selected":"Удалить выбранные файлы (%@)?", "rename.prompt":"Переименовать документ", "name.placeholder":AppLanguage.text("name.placeholder"), "recognize.progress":"Распознаю текст…", "signature.title":"Подпись внизу страницы", "sign.place":"Поставить", "page.order":AppLanguage.text("page.order"), "camera.permission":"Разреши камеру в Настройках айфона", "lock.unlock":AppLanguage.text("lock.unlock"), "add.photos":"Добавить фотографии", "scan.new":"Сканировать новые страницы", "delete.page.confirm":"Удалить страницу?", "delete.pages.confirm":AppLanguage.text("delete.pages"), "keep.one.page":AppLanguage.text("keep.one.page"), "app.name":"PS", "documents":"Документы", "choose":"Выбрать", "done":AppLanguage.text("done"), "lock.on":"Включить замок", "lock.off":"Выключить замок", "merge":AppLanguage.text("merge"), "from.photos":"Из фото", "search":"Название или текст внутри", "read.docs":"Читаю документы…", "scan":AppLanguage.text("scan"), "add":AppLanguage.text("add"), "rotate":AppLanguage.text("rotate"), "duplicate":AppLanguage.text("duplicate"), "move":"Переместить", "delete":AppLanguage.text("delete"), "split":"Разделить", "export":"Экспорт", "recognize":"Распознать", "signature":"Подпись", "page":"Страница", "page.of":"Стр. %@ из %@", "rename":AppLanguage.text("rename"), "save":"Сохранить", "cancel":AppLanguage.text("cancel"), "settings":"Настройки", "language":"Язык приложения", "system.language":"Как в iPhone", "home":"Домой", "find":"Найти в документе", "no.results":"Ничего не найдено", "close":"Закрыть", "language.note":"По умолчанию используется русский. Можно выбрать один из 10 языков."]
+        "en": ["select.all":"Select all", "select.none":"Deselect all", "share":"Share", "page.organizer":"Reorder pages", "file.order":"File order", "open":"Open", "compress.copy":"Compressed copy", "share.action":"Share", "search.empty":"Enter a word or phrase.", "search.try":"Try a different query.", "search.progress":"Searching…", "working":"Working…", "merge.progress":"Merging PDFs…", "scan.saved":"Merged PDF saved: %@", "no.documents":"No documents yet", "delete.error":"Could not delete the file.", "photo.error.title":"Some photos could not be processed", "merge.error.title":"Could not merge PDFs", "merge.error.message":"Select at least two PDFs. Make sure the files are readable and not damaged.", "delete.selected":"Delete selected files (%@)?", "rename.prompt":"Rename document", "name.placeholder":"Name", "recognize.progress":"Recognizing text…", "signature.title":"Signature at bottom of page", "sign.place":"Place", "page.order":"Reorder pages", "camera.permission":"Allow camera access in iPhone Settings", "lock.unlock":"Unlock", "add.photos":"Add photos", "scan.new":"Scan new pages", "delete.page.confirm":"Delete page?", "delete.pages.confirm":"Delete selected pages?", "keep.one.page":"You can’t delete every page. Keep at least one page.", "app.name":"PS", "documents":"Documents", "choose":"Select", "done":"Done", "lock.on":"Turn on lock", "lock.off":"Turn off lock", "merge":"Merge PDFs", "from.photos":"From Photos", "search":"Name or text inside", "read.docs":"Reading documents…", "scan":"Scan", "add":"Add", "rotate":"Rotate", "duplicate":"Duplicate", "move":"Reorder", "delete":"Delete", "split":"Split", "export":"Export", "recognize":"Recognize", "signature":"Sign", "page":"Page", "page.of":"Page %@ of %@", "rename":"Rename", "save":"Save", "cancel":"Cancel", "settings":"Settings", "language":"App language", "system.language":"Use iPhone language", "home":"Home", "find":"Search in PDF", "no.results":"No results", "close":"Close", "language.note":"Russian is the default. Choose from 10 available languages."]
+        "es": ["select.all":"Seleccionar todo", "select.none":"Deseleccionar todo", "share":"Compartir", "page.organizer":"Reordenar páginas", "file.order":"Orden de archivos", "open":"Abrir", "compress.copy":"Copia comprimida", "share.action":"Compartir", "search.empty":"Escribe una palabra o frase.", "search.try":"Prueba otra búsqueda.", "search.progress":"Buscando…", "working":"Procesando…", "merge.progress":"Uniendo PDF…", "no.documents":"Aún no hay documentos", "delete.error":"No se pudo eliminar el archivo.", "photo.error.title":"No se pudieron procesar algunas fotos", "merge.error.title":"No se pudieron unir los PDF", "merge.error.message":"Selecciona al menos dos PDF y comprueba que se puedan leer.", "delete.selected":"¿Eliminar los archivos seleccionados (%@)?", "rename.prompt":"Renombrar documento", "name.placeholder":"Nombre", "recognize.progress":"Reconociendo texto…", "signature.title":"Firma al pie de la página", "sign.place":"Colocar", "page.order":"Ordenar páginas", "camera.permission":"Permite la cámara en Ajustes del iPhone", "lock.unlock":"Desbloquear", "add.photos":"Añadir fotos", "scan.new":"Escanear páginas", "delete.page.confirm":"¿Eliminar página?", "delete.pages.confirm":"¿Eliminar páginas seleccionadas?", "keep.one.page":"No puedes eliminar todas las páginas. Conserva al menos una.", "app.name":"PS", "documents":"Documentos", "choose":"Seleccionar", "done":"Listo", "lock.on":"Activar bloqueo", "lock.off":"Desactivar bloqueo", "merge":"Unir PDF", "from.photos":"Desde Fotos", "search":"Nombre o texto", "read.docs":"Leyendo documentos…", "scan":"Escanear", "add":"Añadir", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Eliminar", "split":"Dividir", "export":"Exportar", "recognize":"Reconocer", "signature":"Firmar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renombrar", "save":"Guardar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma de la app", "system.language":"Usar idioma del iPhone", "home":"Inicio", "find":"Buscar en PDF", "no.results":"Sin resultados", "close":"Cerrar", "language.note":"El ruso es el idioma predeterminado. Hay 10 idiomas disponibles."]
+        "fr": ["select.all":"Tout sélectionner", "select.none":"Tout désélectionner", "share":"Partager", "page.organizer":"Réorganiser les pages", "file.order":"Ordre des fichiers", "open":"Ouvrir", "compress.copy":"Copie compressée", "share.action":"Partager", "search.empty":"Saisissez un mot ou une phrase.", "search.try":"Essayez une autre recherche.", "search.progress":"Recherche…", "working":"Traitement…", "merge.progress":"Fusion des PDF…", "no.documents":"Aucun document pour le moment", "delete.error":"Impossible de supprimer le fichier.", "photo.error.title":"Certaines photos n’ont pas pu être traitées", "merge.error.title":"Impossible de fusionner les PDF", "merge.error.message":"Sélectionnez au moins deux PDF lisibles.", "delete.selected":"Supprimer les fichiers sélectionnés (%@) ?", "rename.prompt":"Renommer le document", "name.placeholder":"Nom", "recognize.progress":"Reconnaissance du texte…", "signature.title":"Signature en bas de page", "sign.place":"Placer", "page.order":"Ordre des pages", "camera.permission":"Autorisez l’appareil photo dans Réglages de l’iPhone", "lock.unlock":"Déverrouiller", "add.photos":"Ajouter des photos", "scan.new":"Scanner des pages", "delete.page.confirm":"Supprimer la page ?", "delete.pages.confirm":"Supprimer les pages sélectionnées ?", "keep.one.page":"Impossible de supprimer toutes les pages. Gardez-en au moins une.", "app.name":"PS", "documents":"Documents", "choose":"Sélectionner", "done":"Terminé", "lock.on":"Activer le verrouillage", "lock.off":"Désactiver le verrouillage", "merge":"Fusionner les PDF", "from.photos":"Depuis Photos", "search":"Nom ou texte", "read.docs":"Lecture des documents…", "scan":"Scanner", "add":"Ajouter", "rotate":"Pivoter", "duplicate":"Dupliquer", "move":"Réorganiser", "delete":"Supprimer", "split":"Diviser", "export":"Exporter", "recognize":"Reconnaître", "signature":"Signer", "page":"Page", "page.of":"Page %@ sur %@", "rename":"Renommer", "save":"Enregistrer", "cancel":"Annuler", "settings":"Réglages", "language":"Langue de l’app", "system.language":"Langue de l’iPhone", "home":"Accueil", "find":"Rechercher dans le PDF", "no.results":"Aucun résultat", "close":"Fermer", "language.note":"Le russe est la langue par défaut. Dix langues sont disponibles."]
+        "de": ["select.all":"Alle auswählen", "select.none":"Auswahl aufheben", "share":"Teilen", "page.organizer":"Seiten sortieren", "file.order":"Dateireihenfolge", "open":"Öffnen", "compress.copy":"Komprimierte Kopie", "share.action":"Teilen", "search.empty":"Wort oder Ausdruck eingeben.", "search.try":"Andere Suche versuchen.", "search.progress":"Suche…", "working":"Wird verarbeitet…", "merge.progress":"PDFs werden zusammengeführt…", "no.documents":"Noch keine Dokumente", "delete.error":"Datei konnte nicht gelöscht werden.", "photo.error.title":"Einige Fotos konnten nicht verarbeitet werden", "merge.error.title":"PDFs konnten nicht zusammengeführt werden", "merge.error.message":"Wähle mindestens zwei lesbare PDF-Dateien aus.", "delete.selected":"Ausgewählte Dateien (%@) löschen?", "rename.prompt":"Dokument umbenennen", "name.placeholder":"Name", "recognize.progress":"Text wird erkannt…", "signature.title":"Unterschrift am Seitenende", "sign.place":"Platzieren", "page.order":"Seitenreihenfolge", "camera.permission":"Kamerazugriff in den iPhone-Einstellungen erlauben", "lock.unlock":"Entsperren", "add.photos":"Fotos hinzufügen", "scan.new":"Neue Seiten scannen", "delete.page.confirm":"Seite löschen?", "delete.pages.confirm":"Ausgewählte Seiten löschen?", "keep.one.page":"Es muss mindestens eine Seite im Dokument bleiben.", "app.name":"PS", "documents":"Dokumente", "choose":"Auswählen", "done":"Fertig", "lock.on":"Sperre aktivieren", "lock.off":"Sperre deaktivieren", "merge":"PDFs zusammenführen", "from.photos":"Aus Fotos", "search":"Name oder Text", "read.docs":"Dokumente werden gelesen…", "scan":"Scannen", "add":"Hinzufügen", "rotate":"Drehen", "duplicate":"Duplizieren", "move":"Neu ordnen", "delete":"Löschen", "split":"Teilen", "export":"Exportieren", "recognize":"Erkennen", "signature":"Unterschreiben", "page":"Seite", "page.of":"Seite %@ von %@", "rename":"Umbenennen", "save":"Speichern", "cancel":"Abbrechen", "settings":"Einstellungen", "language":"App-Sprache", "system.language":"iPhone-Sprache verwenden", "home":"Start", "find":"PDF durchsuchen", "no.results":"Keine Ergebnisse", "close":"Schließen", "language.note":"Russisch ist die Standardsprache. Es stehen zehn Sprachen zur Auswahl."],
+        "it": ["select.all":"Seleziona tutto", "select.none":"Deseleziona tutto", "share":"Condividi", "page.organizer":"Riordina pagine", "file.order":"Ordine file", "open":"Apri", "compress.copy":"Copia compressa", "share.action":"Condividi", "search.empty":"Inserisci una parola o una frase.", "search.try":"Prova un’altra ricerca.", "search.progress":"Ricerca…", "working":"Elaborazione…", "merge.progress":"Unione PDF…", "no.documents":"Nessun documento", "delete.error":"Impossibile eliminare il file.", "photo.error.title":"Impossibile elaborare alcune foto", "merge.error.title":"Impossibile unire i PDF", "merge.error.message":"Seleziona almeno due PDF leggibili.", "delete.selected":"Eliminare i file selezionati (%@)?", "rename.prompt":"Rinomina documento", "name.placeholder":"Nome", "recognize.progress":"Riconoscimento testo…", "signature.title":"Firma in fondo alla pagina", "sign.place":"Posiziona", "page.order":"Ordine pagine", "camera.permission":"Consenti l’accesso alla fotocamera nelle Impostazioni iPhone", "lock.unlock":"Sblocca", "add.photos":"Aggiungi foto", "scan.new":"Scansiona nuove pagine", "delete.page.confirm":"Eliminare la pagina?", "delete.pages.confirm":"Eliminare le pagine selezionate?", "keep.one.page":"Deve rimanere almeno una pagina nel documento.", "app.name":"PS", "documents":"Documenti", "choose":"Seleziona", "done":"Fine", "lock.on":"Attiva blocco", "lock.off":"Disattiva blocco", "merge":"Unisci PDF", "from.photos":"Da Foto", "search":"Nome o testo", "read.docs":"Lettura documenti…", "scan":"Scansiona", "add":"Aggiungi", "rotate":"Ruota", "duplicate":"Duplica", "move":"Riordina", "delete":"Elimina", "split":"Dividi", "export":"Esporta", "recognize":"Riconosci", "signature":"Firma", "page":"Pagina", "page.of":"Pagina %@ di %@", "rename":"Rinomina", "save":"Salva", "cancel":"Annulla", "settings":"Impostazioni", "language":"Lingua dell’app", "system.language":"Lingua di iPhone", "home":"Home", "find":"Cerca nel PDF", "no.results":"Nessun risultato", "close":"Chiudi", "language.note":"Il russo è la lingua predefinita. Sono disponibili dieci lingue."],
+        "pt": ["select.all":"Selecionar tudo", "select.none":"Desmarcar tudo", "share":"Partilhar", "page.organizer":"Reordenar páginas", "file.order":"Ordem dos ficheiros", "open":"Abrir", "compress.copy":"Cópia comprimida", "share.action":"Partilhar", "search.empty":"Introduza uma palavra ou frase.", "search.try":"Experimente outra pesquisa.", "search.progress":"A pesquisar…", "working":"A processar…", "merge.progress":"A combinar PDFs…", "no.documents":"Ainda não há documentos", "delete.error":"Não foi possível apagar o ficheiro.", "photo.error.title":"Não foi possível processar algumas fotos", "merge.error.title":"Não foi possível combinar os PDFs", "merge.error.message":"Selecione pelo menos dois PDFs legíveis.", "delete.selected":"Apagar ficheiros selecionados (%@)?", "rename.prompt":"Renomear documento", "name.placeholder":"Nome", "recognize.progress":"A reconhecer texto…", "signature.title":"Assinatura no fundo da página", "sign.place":"Colocar", "page.order":"Ordem das páginas", "camera.permission":"Permita o acesso à câmara nas Definições do iPhone", "lock.unlock":"Desbloquear", "add.photos":"Adicionar fotos", "scan.new":"Digitalizar páginas", "delete.page.confirm":"Apagar página?", "delete.pages.confirm":"Apagar páginas selecionadas?", "keep.one.page":"Tem de permanecer pelo menos uma página no documento.", "app.name":"PS", "documents":"Documentos", "choose":"Selecionar", "done":"Concluído", "lock.on":"Ativar bloqueio", "lock.off":"Desativar bloqueio", "merge":"Combinar PDFs", "from.photos":"Das Fotos", "search":"Nome ou texto", "read.docs":"Lendo documentos…", "scan":"Digitalizar", "add":"Adicionar", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Excluir", "split":"Dividir", "export":"Exportar", "recognize":"Reconhecer", "signature":"Assinar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renomear", "save":"Salvar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma do app", "system.language":"Idioma do iPhone", "home":"Início", "find":"Buscar no PDF", "no.results":"Nenhum resultado", "close":"Fechar", "language.note":"O russo é o idioma padrão. Há dez idiomas disponíveis."],
+        "zh-Hans": ["select.all":"全选", "select.none":"取消全选", "share":"分享", "page.organizer":"调整页面顺序", "file.order":"文件顺序", "open":"打开", "compress.copy":"压缩副本", "share.action":"分享", "search.empty":"输入词语或短语。", "search.try":"请尝试其他搜索内容。", "search.progress":"正在搜索…", "working":"正在处理…", "merge.progress":"正在合并 PDF…", "no.documents":"暂无文稿", "delete.error":"无法删除文件。", "photo.error.title":"部分照片无法处理", "merge.error.title":"无法合并 PDF", "merge.error.message":"请选择至少两个可读取的 PDF 文件。", "delete.selected":"删除已选文件（%@）？", "rename.prompt":"重命名文稿", "name.placeholder":"名称", "recognize.progress":"正在识别文字…", "signature.title":"在页面底部签名", "sign.place":"放置", "page.order":"页面顺序", "camera.permission":"请在 iPhone 设置中允许使用相机", "lock.unlock":"解锁", "add.photos":"添加照片", "scan.new":"扫描新页面", "delete.page.confirm":"删除此页？", "delete.pages.confirm":"删除所选页面？", "keep.one.page":"至少保留一页，不能删除全部页面。", "app.name":"PS", "documents":"文稿", "choose":"选择", "done":"完成", "lock.on":"开启锁定", "lock.off":"关闭锁定", "merge":"合并 PDF", "from.photos":"从照片添加", "search":"名称或内容", "read.docs":"正在读取文稿…", "scan":"扫描", "add":"添加", "rotate":"旋转", "duplicate":"复制", "move":"排序", "delete":"删除", "split":"拆分", "export":"导出", "recognize":"识别文字", "signature":"签名", "page":"页", "page.of":"第 %@ 页，共 %@ 页", "rename":"重命名", "save":"保存", "cancel":"取消", "settings":"设置", "language":"应用语言", "system.language":"使用 iPhone 语言", "home":"主页", "find":"搜索 PDF", "no.results":"没有结果", "close":"关闭", "language.note":"默认语言为俄语。可选择 10 种语言。"],
+        "ja": ["select.all":"すべて選択", "select.none":"選択解除", "share":"共有", "page.organizer":"ページを並べ替え", "file.order":"ファイル順", "open":"開く", "compress.copy":"圧縮コピー", "share.action":"共有", "search.empty":"単語やフレーズを入力してください。", "search.try":"別の語句で検索してください。", "search.progress":"検索中…", "working":"処理中…", "merge.progress":"PDFを結合中…", "no.documents":"書類はまだありません", "delete.error":"ファイルを削除できませんでした。", "photo.error.title":"一部の写真を処理できませんでした", "merge.error.title":"PDFを結合できませんでした", "merge.error.message":"読み込み可能なPDFを2つ以上選択してください。", "delete.selected":"選択したファイル（%@件）を削除しますか？", "rename.prompt":"書類名を変更", "name.placeholder":"名前", "recognize.progress":"文字を認識中…", "signature.title":"ページ下部に署名", "sign.place":"配置", "page.order":"ページ順序", "camera.permission":"iPhoneの設定でカメラを許可してください", "lock.unlock":"ロック解除", "add.photos":"写真を追加", "scan.new":"新しいページをスキャン", "delete.page.confirm":"ページを削除しますか？", "delete.pages.confirm":"選択したページを削除しますか？", "keep.one.page":"すべてのページは削除できません。1ページ以上残してください。", "app.name":"PS", "documents":"書類", "choose":"選択", "done":"完了", "lock.on":"ロックを有効にする", "lock.off":"ロックを無効にする", "merge":"PDFを結合", "from.photos":"写真から追加", "search":"名前または本文", "read.docs":"書類を読み込み中…", "scan":"スキャン", "add":"追加", "rotate":"回転", "duplicate":"複製", "move":"並べ替え", "delete":"削除", "split":"分割", "export":"書き出す", "recognize":"文字認識", "signature":"署名", "page":"ページ", "page.of":"全 %@ ページ中 %@ ページ", "rename":"名前を変更", "save":"保存", "cancel":"キャンセル", "settings":"設定", "language":"アプリの言語", "system.language":"iPhoneの言語を使用", "home":"ホーム", "find":"PDF内を検索", "no.results":"結果がありません", "close":"閉じる", "language.note":"初期設定はロシア語です。10言語から選択できます。"],
+        "ar": ["select.all":"تحديد الكل", "select.none":"إلغاء التحديد", "share":"مشاركة", "page.organizer":"إعادة ترتيب الصفحات", "file.order":"ترتيب الملفات", "open":"فتح", "compress.copy":"نسخة مضغوطة", "share.action":"مشاركة", "search.empty":"أدخل كلمة أو عبارة.", "search.try":"جرّب بحثًا آخر.", "search.progress":"جارٍ البحث…", "working":"جارٍ المعالجة…", "merge.progress":"جارٍ دمج ملفات PDF…", "no.documents":"لا توجد مستندات بعد", "delete.error":"تعذر حذف الملف.", "photo.error.title":"تعذرت معالجة بعض الصور", "merge.error.title":"تعذر دمج ملفات PDF", "merge.error.message":"حدد ملفي PDF قابلين للقراءة على الأقل.", "delete.selected":"حذف الملفات المحددة (%@)؟", "rename.prompt":"إعادة تسمية المستند", "name.placeholder":"الاسم", "recognize.progress":"جارٍ التعرّف على النص…", "signature.title":"التوقيع أسفل الصفحة", "sign.place":"وضع", "page.order":"ترتيب الصفحات", "camera.permission":"اسمح بالوصول إلى الكاميرا من إعدادات iPhone", "lock.unlock":"فتح القفل", "add.photos":"إضافة صور", "scan.new":"مسح صفحات جديدة", "delete.page.confirm":"حذف الصفحة؟", "delete.pages.confirm":"حذف الصفحات المحددة؟", "keep.one.page":"يجب إبقاء صفحة واحدة على الأقل في المستند.", "app.name":"PS", "documents":"المستندات", "choose":"تحديد", "done":"تم", "lock.on":"تشغيل القفل", "lock.off":"إيقاف القفل", "merge":"دمج ملفات PDF", "from.photos":"من الصور", "search":"الاسم أو النص", "read.docs":"جارٍ قراءة المستندات…", "scan":"مسح ضوئي", "add":"إضافة", "rotate":"تدوير", "duplicate":"نسخ", "move":"إعادة ترتيب", "delete":"حذف", "split":"تقسيم", "export":"تصدير", "recognize":"التعرّف على النص", "signature":"توقيع", "page":"صفحة", "page.of":"الصفحة %@ من %@", "rename":"إعادة تسمية", "save":"حفظ", "cancel":"إلغاء", "settings":"الإعدادات", "language":"لغة التطبيق", "system.language":"استخدام لغة iPhone", "home":"الرئيسية", "find":"بحث في PDF", "no.results":"لا توجد نتائج", "close":"إغلاق", "language.note":"الروسية هي اللغة الافتراضية. تتوفر 10 لغات للاختيار."]"app.name":"PS", "documents":"Документы", "choose":"Выбрать", "done":AppLanguage.text("done"), "lock.on":"Включить замок", "lock.off":"Выключить замок", "merge":AppLanguage.text("merge"), "from.photos":"Из фото", "search":"Название или текст внутри", "read.docs":"Читаю документы…", "scan":AppLanguage.text("scan"), "add":AppLanguage.text("add"), "rotate":AppLanguage.text("rotate"), "duplicate":AppLanguage.text("duplicate"), "move":"Переместить", "delete":AppLanguage.text("delete"), "split":"Разделить", "export":"Экспорт", "recognize":"Распознать", "signature":"Подпись", "page":"Страница", "page.of":"Стр. %@ из %@", "rename":AppLanguage.text("rename"), "save":"Сохранить", "cancel":AppLanguage.text("cancel"), "settings":"Настройки", "language":"Язык приложения", "system.language":"Как в iPhone", "home":"Домой", "find":"Найти в документе", "no.results":"Ничего не найдено", "close":"Закрыть"],
+        "en": ["app.name":"PS", "documents":"Documents", "choose":"Select", "done":"Done", "lock.on":"Turn on lock", "lock.off":"Turn off lock", "merge":"Merge PDFs", "from.photos":"From Photos", "search":"Name or text inside", "read.docs":"Reading documents…", "scan":"Scan", "add":"Add", "rotate":"Rotate", "duplicate":"Duplicate", "move":"Reorder", "delete":"Delete", "split":"Split", "export":"Export", "recognize":"Recognize", "signature":"Sign", "page":"Page", "page.of":"Page %@ of %@", "rename":"Rename", "save":"Save", "cancel":"Cancel", "settings":"Settings", "language":"App language", "system.language":"Use iPhone language", "home":"Home", "find":"Search in PDF", "no.results":"No results", "close":"Close"],
+        "es": ["app.name":"PS", "documents":"Documentos", "choose":"Seleccionar", "done":"Listo", "lock.on":"Activar bloqueo", "lock.off":"Desactivar bloqueo", "merge":"Unir PDF", "from.photos":"Desde Fotos", "search":"Nombre o texto", "read.docs":"Leyendo documentos…", "scan":"Escanear", "add":"Añadir", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Eliminar", "split":"Dividir", "export":"Exportar", "recognize":"Reconocer", "signature":"Firmar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renombrar", "save":"Guardar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma de la app", "system.language":"Usar idioma del iPhone", "home":"Inicio", "find":"Buscar en PDF", "no.results":"Sin resultados", "close":"Cerrar"],
+        "fr": ["app.name":"PS", "documents":"Documents", "choose":"Sélectionner", "done":"Terminé", "lock.on":"Activer le verrouillage", "lock.off":"Désactiver le verrouillage", "merge":"Fusionner les PDF", "from.photos":"Depuis Photos", "search":"Nom ou texte", "read.docs":"Lecture des documents…", "scan":"Scanner", "add":"Ajouter", "rotate":"Pivoter", "duplicate":"Dupliquer", "move":"Réorganiser", "delete":"Supprimer", "split":"Diviser", "export":"Exporter", "recognize":"Reconnaître", "signature":"Signer", "page":"Page", "page.of":"Page %@ sur %@", "rename":"Renommer", "save":"Enregistrer", "cancel":"Annuler", "settings":"Réglages", "language":"Langue de l’app", "system.language":"Langue de l’iPhone", "home":"Accueil", "find":"Rechercher dans le PDF", "no.results":"Aucun résultat", "close":"Fermer"],
+        "de": ["app.name":"PS", "documents":"Dokumente", "choose":"Auswählen", "done":"Fertig", "lock.on":"Sperre aktivieren", "lock.off":"Sperre deaktivieren", "merge":"PDFs zusammenführen", "from.photos":"Aus Fotos", "search":"Name oder Text", "read.docs":"Dokumente werden gelesen…", "scan":"Scannen", "add":"Hinzufügen", "rotate":"Drehen", "duplicate":"Duplizieren", "move":"Neu ordnen", "delete":"Löschen", "split":"Teilen", "export":"Exportieren", "recognize":"Erkennen", "signature":"Unterschreiben", "page":"Seite", "page.of":"Seite %@ von %@", "rename":"Umbenennen", "save":"Speichern", "cancel":"Abbrechen", "settings":"Einstellungen", "language":"App-Sprache", "system.language":"iPhone-Sprache verwenden", "home":"Start", "find":"PDF durchsuchen", "no.results":"Keine Ergebnisse", "close":"Schließen"],
+        "it": ["app.name":"PS", "documents":"Documenti", "choose":"Seleziona", "done":"Fine", "lock.on":"Attiva blocco", "lock.off":"Disattiva blocco", "merge":"Unisci PDF", "from.photos":"Da Foto", "search":"Nome o testo", "read.docs":"Lettura documenti…", "scan":"Scansiona", "add":"Aggiungi", "rotate":"Ruota", "duplicate":"Duplica", "move":"Riordina", "delete":"Elimina", "split":"Dividi", "export":"Esporta", "recognize":"Riconosci", "signature":"Firma", "page":"Pagina", "page.of":"Pagina %@ di %@", "rename":"Rinomina", "save":"Salva", "cancel":"Annulla", "settings":"Impostazioni", "language":"Lingua dell’app", "system.language":"Lingua di iPhone", "home":"Home", "find":"Cerca nel PDF", "no.results":"Nessun risultato", "close":"Chiudi"],
+        "pt": ["app.name":"PS", "documents":"Documentos", "choose":"Selecionar", "done":"Concluído", "lock.on":"Ativar bloqueio", "lock.off":"Desativar bloqueio", "merge":"Combinar PDFs", "from.photos":"Das Fotos", "search":"Nome ou texto", "read.docs":"Lendo documentos…", "scan":"Digitalizar", "add":"Adicionar", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Excluir", "split":"Dividir", "export":"Exportar", "recognize":"Reconhecer", "signature":"Assinar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renomear", "save":"Salvar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma do app", "system.language":"Idioma do iPhone", "home":"Início", "find":"Buscar no PDF", "no.results":"Nenhum resultado", "close":"Fechar"],
+        "zh-Hans": ["app.name":"PS", "documents":"文稿", "choose":"选择", "done":"完成", "lock.on":"开启锁定", "lock.off":"关闭锁定", "merge":"合并 PDF", "from.photos":"从照片添加", "search":"名称或内容", "read.docs":"正在读取文稿…", "scan":"扫描", "add":"添加", "rotate":"旋转", "duplicate":"复制", "move":"排序", "delete":"删除", "split":"拆分", "export":"导出", "recognize":"识别文字", "signature":"签名", "page":"页", "page.of":"第 %@ 页，共 %@ 页", "rename":"重命名", "save":"保存", "cancel":"取消", "settings":"设置", "language":"应用语言", "system.language":"使用 iPhone 语言", "home":"主页", "find":"搜索 PDF", "no.results":"没有结果", "close":"关闭"],
+        "ja": ["app.name":"PS", "documents":"書類", "choose":"選択", "done":"完了", "lock.on":"ロックを有効にする", "lock.off":"ロックを無効にする", "merge":"PDFを結合", "from.photos":"写真から追加", "search":"名前または本文", "read.docs":"書類を読み込み中…", "scan":"スキャン", "add":"追加", "rotate":"回転", "duplicate":"複製", "move":"並べ替え", "delete":"削除", "split":"分割", "export":"書き出す", "recognize":"文字認識", "signature":"署名", "page":"ページ", "page.of":"全 %@ ページ中 %@ ページ", "rename":"名前を変更", "save":"保存", "cancel":"キャンセル", "settings":"設定", "language":"アプリの言語", "system.language":"iPhoneの言語を使用", "home":"ホーム", "find":"PDF内を検索", "no.results":"結果がありません", "close":"閉じる"],
+        "ar": ["app.name":"PS", "documents":"المستندات", "choose":"تحديد", "done":"تم", "lock.on":"تشغيل القفل", "lock.off":"إيقاف القفل", "merge":"دمج ملفات PDF", "from.photos":"من الصور", "search":"الاسم أو النص", "read.docs":"جارٍ قراءة المستندات…", "scan":"مسح ضوئي", "add":"إضافة", "rotate":"تدوير", "duplicate":"نسخ", "move":"إعادة ترتيب", "delete":"حذف", "split":"تقسيم", "export":"تصدير", "recognize":"التعرّف على النص", "signature":"توقيع", "page":"صفحة", "page.of":"الصفحة %@ من %@", "rename":"إعادة تسمية", "save":"حفظ", "cancel":"إلغاء", "settings":"الإعدادات", "language":"لغة التطبيق", "system.language":"استخدام لغة iPhone", "home":"الرئيسية", "find":"بحث في PDF", "no.results":"لا توجد نتائج", "close":"إغلاق"]
+    ]
+}
+
 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 let ciContext = CIContext()
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
@@ -263,10 +309,10 @@ enum ScanFilter: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .document: return "Документ"
-        case .original: return "Оригинал"
-        case .gray: return "Серый"
-        case .blackWhite: return "Ч/Б"
+        case .document: return AppLanguage.text("document")
+        case .original: return AppLanguage.text("original")
+        case .gray: return AppLanguage.text("gray")
+        case .blackWhite: return AppLanguage.text("black.white")
         }
     }
 }
@@ -705,7 +751,7 @@ struct ScanFlow: View {
     @State private var failed = false
     @State private var confirmExit = false
     @State private var busy = false
-    @State private var status = "Обрабатываю…"
+    @State private var status = AppLanguage.text("working")
     @AppStorage("textLayer") private var textLayer = false
     @AppStorage("book") private var book = false
 
@@ -759,12 +805,12 @@ struct ScanFlow: View {
                 picked = nil
             }
         }
-        .alert("Не получилось сохранить PDF", isPresented: $failed) {
-            Button("ОК") { if current == nil { camera.start() } }
+        .alert(AppLanguage.text("save.failed"), isPresented: $failed) {
+            Button(AppLanguage.text("alert.ok")) { if current == nil { camera.start() } }
         }
-        .confirmationDialog("Выйти без сохранения?", isPresented: $confirmExit, titleVisibility: .visible) {
-            Button("Выйти, черновик оставить") { dismiss() }
-            Button("Удалить черновик", role: .destructive) {
+        .confirmationDialog(AppLanguage.text("exit.unsaved"), isPresented: $confirmExit, titleVisibility: .visible) {
+            Button(AppLanguage.text("leave.draft")) { dismiss() }
+            Button(AppLanguage.text("delete.draft"), role: .destructive) {
                 clearDraft()
                 dismiss()
             }
@@ -776,13 +822,13 @@ struct ScanFlow: View {
             HStack {
                 Button { if pages.isEmpty { dismiss() } else { confirmExit = true } } label: { Image(systemName: "xmark") }
                 Spacer()
-                Button(camera.auto ? "Авто" : "Вручную") { camera.auto.toggle() }
+                Button(camera.auto ? AppLanguage.text("camera.mode.auto") : AppLanguage.text("camera.mode.manual")) { camera.auto.toggle() }
                 Spacer()
                 Menu {
-                    Picker("Вспышка", selection: $camera.flash) {
-                        Text("Выключена").tag(0)
-                        Text("Включена").tag(1)
-                        Text("Авто").tag(2)
+                    Picker(AppLanguage.text("flash"), selection: $camera.flash) {
+                        Text(AppLanguage.text("flash.off")).tag(0)
+                        Text(AppLanguage.text("flash.on")).tag(1)
+                        Text(AppLanguage.text("flash.auto")).tag(2)
                     }
                 } label: {
                     Image(systemName: ["bolt.slash", "bolt.fill", "bolt.badge.a"][min(max(camera.flash, 0), 2)])
@@ -812,20 +858,20 @@ struct ScanFlow: View {
                         Quad(points: q).stroke(Color.mint, lineWidth: 3).allowsHitTesting(false)
                     }
                 }
-            if camera.denied { Text("Разреши камеру в Настройках айфона") }
-            Picker("Зум", selection: zoomBinding) {
+            if camera.denied { Text(AppLanguage.text("camera.permission")) }
+            Picker(AppLanguage.text("zoom"), selection: zoomBinding) {
                 Text("1×").tag(CGFloat(1))
                 Text("2×").tag(CGFloat(2))
                 Text("3×").tag(CGFloat(3))
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 100)
-            Toggle("Выделяемый текст в PDF (медленнее)", isOn: $textLayer)
+            Toggle(AppLanguage.text("text.layer"), isOn: $textLayer)
                 .font(.footnote)
                 .padding(.horizontal, 40)
-            Picker("Режим", selection: $book) {
-                Text("Документ").tag(false)
-                Text("Книга").tag(true)
+            Picker(AppLanguage.text("mode"), selection: $book) {
+                Text(AppLanguage.text("document")).tag(false)
+                Text(AppLanguage.text("book")).tag(true)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 60)
@@ -892,7 +938,7 @@ struct ScanFlow: View {
         UIApplication.shared.isIdleTimerDisabled = true // экран не гаснет посреди сохранения
         defer {
             UIApplication.shared.isIdleTimerDisabled = false
-            status = "Обрабатываю…"
+            status = AppLanguage.text("working")
         }
         let report: (Int) -> Void = { page in
             DispatchQueue.main.async {
@@ -943,7 +989,7 @@ struct Editor: View {
             HStack {
                 Button(action: close) { Image(systemName: "house") }
                 Spacer()
-                Text("Страница \(count)")
+                Text(String(format: AppLanguage.text("page.count"), count))
                 Spacer()
                 Menu(page.filter.title) {
                     ForEach(ScanFilter.allCases, id: \.self) { option in
@@ -971,32 +1017,32 @@ struct Editor: View {
             }
             Spacer()
             HStack {
-                if !existing { tool("Переснять", "camera", retake) }
-                tool(cropping ? "Готово" : "Обрезать", cropping ? "checkmark" : "crop") {
+                if !existing { tool(AppLanguage.text("retake"), "camera", retake) }
+                tool(cropping ? AppLanguage.text("done") : AppLanguage.text("crop"), cropping ? "checkmark" : "crop") {
                     cropping.toggle()
                     refresh()
                 }
-                tool("Повернуть", "rotate.right") {
+                tool(AppLanguage.text("rotate"), "rotate.right") {
                     page.turns += 1
                     cropping = false
                     refresh()
                 }
             }
             if cropping {
-                Picker("Стороны", selection: curvedBinding) {
-                    Text("Прямые").tag(false)
-                    Text("Дуга (книга)").tag(true)
+                Picker(AppLanguage.text("sides"), selection: curvedBinding) {
+                    Text(AppLanguage.text("straight")).tag(false)
+                    Text(AppLanguage.text("curve.book")).tag(true)
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 60)
             }
             if cropping && page.bends.contains(where: { $0 != .zero }) {
-                Button("Убрать изгиб рамки") { page.bends = [CGPoint](repeating: .zero, count: 4) }
+                Button(AppLanguage.text("remove.curve")) { page.bends = [CGPoint](repeating: .zero, count: 4) }
             }
             HStack {
-                Button(existing ? "Отмена" : "Продолжить", action: existing ? close : next).buttonStyle(.bordered)
+                Button(existing ? AppLanguage.text("cancel") : AppLanguage.text("continue"), action: existing ? close : next).buttonStyle(.bordered)
                 Spacer()
-                Button(existing ? "Применить" : "Сохранить PDF", action: save).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                Button(existing ? AppLanguage.text("apply") : AppLanguage.text("save.pdf"), action: save).buttonStyle(.borderedProminent).foregroundStyle(.black)
             }
             .controlSize(.large)
             .padding()
@@ -1106,6 +1152,7 @@ struct Editor: View {
 
 struct HomeView: View {
     @State private var files: [URL] = []
+    @AppStorage("appLanguage") private var appLanguage = "ru"
     @State private var scanning = false
     @State private var opened: URL?
     @State private var renaming: URL?
@@ -1127,6 +1174,7 @@ struct HomeView: View {
     @State private var texts: [URL: String] = [:]
     @State private var indexing = false
     @AppStorage("lock") private var lock = false
+    @State private var showSettings = false
 
     private var deleteAlertBinding: Binding<Bool> {
         Binding(
@@ -1183,13 +1231,15 @@ struct HomeView: View {
         NavigationStack {
             homeContent
         }
+        .id(appLanguage)
     }
 
     @ViewBuilder
     private var homeContent: some View {
         homeList
-            .navigationTitle("ScanPro")
+            .navigationTitle(AppLanguage.text("app.name"))
             .toolbar { homeToolbar }
+            .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
             .overlay { homeOverlay }
             .sheet(item: $mergeQueue) { queue in
                 MergeOrder(urls: queue.urls, merge: mergePDFs)
@@ -1199,42 +1249,42 @@ struct HomeView: View {
                           allowsMultipleSelection: true,
                           onCompletion: handleMergeImport)
             .onChange(of: imported, perform: importedChanged)
-            .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
-            .alert("Не удалось объединить PDF", isPresented: $mergeFailed) {
-                Button("ОК", role: .cancel) {}
+            .alert(AppLanguage.text("photo.error.title"), isPresented: $importFailed) {}
+            .alert(AppLanguage.text("merge.error.title"), isPresented: $mergeFailed) {
+                Button("OK", role: .cancel) {}
             } message: {
-                Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
+                Text(AppLanguage.text("merge.error.message"))
             }
             .confirmationDialog("Удалить документ?",
                                 isPresented: deleteAlertBinding,
                                 titleVisibility: .visible,
                                 presenting: deleting) { url in
-                Button("Удалить", role: .destructive) {
+                Button(AppLanguage.text("delete"), role: .destructive) {
                     do { try FileManager.default.removeItem(at: url) }
-                    catch { fileError = "Не удалось удалить файл." }
+                    catch { fileError = AppLanguage.text("delete.error") }
                     reload()
                 }
             } message: { url in
                 Text(url.lastPathComponent)
             }
-            .alert("ScanPro", isPresented: fileErrorAlertBinding) {
-                Button("ОК", role: .cancel) {}
+            .alert(AppLanguage.text("app.name"), isPresented: fileErrorAlertBinding) {
+                Button("OK", role: .cancel) {}
             } message: {
                 Text(fileError ?? "")
             }
-            .searchable(text: $query, prompt: "Название или текст внутри")
+            .searchable(text: $query, prompt: AppLanguage.text("search"))
             .task(id: query.count >= 2) { await buildIndex() }
             .safeAreaInset(edge: .bottom) { bottomBar }
-            .confirmationDialog("Удалить выбранные файлы (\(selected.count))?",
+            .confirmationDialog(AppLanguage.text("delete.selected").replacingOccurrences(of: "%@", with: "\(selected.count)"),
                                 isPresented: $deletingSelected, titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) { deleteSelected() }
+                Button(AppLanguage.text("delete"), role: .destructive) { deleteSelected() }
             }
             .navigationDestination(item: $opened) { url in DocumentView(url: url) }
             .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
-            .alert("Переименовать", isPresented: renameAlertBinding) {
-                TextField("Название", text: $name)
-                Button("Сохранить") { rename() }
-                Button("Отмена", role: .cancel) {}
+            .alert(AppLanguage.text("rename"), isPresented: renameAlertBinding) {
+                TextField(AppLanguage.text("name.placeholder"), text: $name)
+                Button(AppLanguage.text("save")) { rename() }
+                Button(AppLanguage.text("cancel"), role: .cancel) {}
             }
             .onAppear(perform: reload)
             .onChange(of: opened, perform: openedChanged)
@@ -1266,7 +1316,7 @@ struct HomeView: View {
     @ViewBuilder
     private var homeList: some View {
         List {
-            if indexing { ProgressView("Читаю документы…") }
+            if indexing { ProgressView(AppLanguage.text("read.docs")) }
             ForEach(shown, id: \.self) { url in
                 row(url)
             }
@@ -1276,7 +1326,7 @@ struct HomeView: View {
     @ToolbarContentBuilder
     private var homeToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button(selecting ? "Готово" : "Выбрать") {
+            Button(selecting ? AppLanguage.text("done") : AppLanguage.text("choose")) {
                 selecting.toggle()
                 selected = []
             }
@@ -1284,16 +1334,19 @@ struct HomeView: View {
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { toggleLock() } label: {
-                Label(lock ? "Выключить замок" : "Включить замок", systemImage: lock ? "lock.fill" : "lock.open")
+                Label(lock ? AppLanguage.text("lock.off") : AppLanguage.text("lock.on"), systemImage: lock ? "lock.fill" : "lock.open")
+            }
+            Button { showSettings = true } label: {
+                Label(AppLanguage.text("settings"), systemImage: "gearshape")
             }
             Button {
                 showMergePicker = true
             } label: {
-                Label("Объединить PDF", systemImage: "doc.on.doc")
+                Label(AppLanguage.text("merge"), systemImage: "doc.on.doc")
             }
             .disabled(working || merging)
             PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
-                Label("Из фото", systemImage: "photo.on.rectangle")
+                Label(AppLanguage.text("from.photos"), systemImage: "photo.on.rectangle")
             }
             .disabled(working)
         }
@@ -1302,9 +1355,9 @@ struct HomeView: View {
     @ViewBuilder
     private var homeOverlay: some View {
         if merging {
-            ProgressView("Объединяю PDF…")
+            ProgressView(AppLanguage.text("merge.progress"))
         } else if working {
-            ProgressView("Обрабатываю…")
+            ProgressView(AppLanguage.text("working"))
         }
     }
 
@@ -1385,11 +1438,11 @@ struct HomeView: View {
         if selecting {
             HStack {
                 ShareLink(items: files.filter { selected.contains($0) }) {
-                    Label("Отправить", systemImage: "square.and.arrow.up")
+                    Label(AppLanguage.text("share"), systemImage: "square.and.arrow.up")
                 }
                 .disabled(selected.isEmpty)
                 Spacer()
-                Button(selected.isSuperset(of: shown) ? "Снять всё" : "Выбрать всё") {
+                Button(selected.isSuperset(of: shown) ? AppLanguage.text("select.none") : AppLanguage.text("select.all")) {
                     selected = selected.isSuperset(of: shown) ? [] : Set(shown)
                 }
                 Spacer()
@@ -1452,14 +1505,14 @@ struct HomeView: View {
             Text(url.deletingPathExtension().lastPathComponent)
             Spacer()
             Menu {
-                Button { opened = url } label: { Label("Открыть", systemImage: "doc.text") }
-                Button { compress(url) } label: { Label("Сжатая копия", systemImage: "arrow.down.doc") }
-                ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+                Button { opened = url } label: { Label(AppLanguage.text("open"), systemImage: "doc.text") }
+                Button { compress(url) } label: { Label(AppLanguage.text("compress.copy"), systemImage: "arrow.down.doc") }
+                ShareLink(item: url) { Label(AppLanguage.text("share.action"), systemImage: "square.and.arrow.up") }
                 Button {
                     name = url.deletingPathExtension().lastPathComponent
                     renaming = url
-                } label: { Label("Переименовать", systemImage: "pencil") }
-                Button(role: .destructive) { deleting = url } label: { Label("Удалить", systemImage: "trash") }
+                } label: { Label(AppLanguage.text("rename"), systemImage: "pencil") }
+                Button(role: .destructive) { deleting = url } label: { Label(AppLanguage.text("delete"), systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
@@ -1636,6 +1689,7 @@ struct PDFScreen: UIViewRepresentable {
 
 struct DocumentView: View {
     let url: URL
+    @State private var activeURL: URL
     @State private var holder = PDFHolder()
     @State private var picked: [PhotosPickerItem] = []
     @State private var failed = false
@@ -1644,18 +1698,25 @@ struct DocumentView: View {
     @State private var working = false
     @State private var signing = false
     @State private var editing: EditTarget?
-    @State private var sidebar = false
+    @State private var thumbnailsVisible = true
+    @State private var selectedPages: Set<ObjectIdentifier> = []
+    @State private var currentPageTick = 0
+    @State private var editingOrder: PDFDocument?
+    @State private var showMergePicker = false
+    @State private var scanning = false
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
     @State private var renamePrompt = false
+    @State private var showSearch = false
     @State private var documentName: String
     @State private var pendingDelete: PDFPage?
     @State private var deleteConfirmation = false
-    @State private var editMode: EditMode = .inactive
+    @State private var deleteSelectedConfirmation = false
     @Environment(\.dismiss) private var dismiss
 
     init(url: URL) {
         self.url = url
+        _activeURL = State(initialValue: url)
         _documentName = State(initialValue: url.deletingPathExtension().lastPathComponent)
     }
 
@@ -1669,78 +1730,125 @@ struct DocumentView: View {
         Binding(get: { deleteConfirmation }, set: { deleteConfirmation = $0 })
     }
 
+    private var currentPageIndex: Int {
+        _ = currentPageTick
+        guard let document = holder.view.document, let page = holder.view.currentPage else { return 0 }
+        let index = document.index(for: page)
+        return index == NSNotFound ? 0 : index
+    }
+
     var content: some View {
-        ZStack(alignment: .leading) {
+        VStack(spacing: 0) {
             PDFScreen(holder: holder)
-            if sidebar {
-                Color.black.opacity(0.3)
-                    .ignoresSafeArea()
-                    .onTapGesture { closeSidebar() }
-                PageSidebar(pages: pageList,
-                            open: { holder.view.go(to: $0); closeSidebar() },
-                            reorder: { reorder($0) },
-                            editMode: $editMode,
-                            delete: { requestDelete($0) },
-                            edit: { editPage($0) })
-                    .frame(width: 126)
-                    .background(Color(.systemBackground))
-                    .ignoresSafeArea(edges: .vertical)
-                    .transition(.move(edge: .leading))
-            } else if pageList.count > 1 {
-                Color.clear
-                    .frame(width: 24)
-                    .contentShape(Rectangle())
-                    .overlay(alignment: .leading) {
-                        Capsule().fill(Color.mint.opacity(0.75)).frame(width: 4, height: 52)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(uiColor: .secondarySystemBackground))
+
+            if !pageList.isEmpty {
+                VStack(spacing: 8) {
+                    Button {
+                        withAnimation(.snappy(duration: 0.22)) { thumbnailsVisible.toggle() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text(String(format: AppLanguage.text("page.of"), "\(currentPageIndex + 1)", "\(pageList.count)"))
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                            Image(systemName: thumbnailsVisible ? "chevron.down" : "chevron.up")
+                                .font(.caption.weight(.bold))
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.thinMaterial, in: Capsule())
                     }
-                    .gesture(DragGesture(minimumDistance: 8).onEnded { value in
-                        if value.translation.width > 24 { openSidebar() }
-                    })
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(thumbnailsVisible ? AppLanguage.text("page.hidden") : AppLanguage.text("page.shown"))
+
+                    if thumbnailsVisible {
+                        PageFilmstrip(pages: pageList,
+                                      currentIndex: currentPageIndex,
+                                      selected: $selectedPages,
+                                      open: { index in
+                                          if let page = holder.view.document?.page(at: index) { holder.view.go(to: page) }
+                                      },
+                                      reorder: { reorder($0) },
+                                      delete: { requestDelete($0) },
+                                      edit: { editPage($0) },
+                                      rotate: { rotate($0) },
+                                      duplicate: { duplicate($0) },
+                                      deleteSelected: { deleteSelectedConfirmation = true })
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+                .background(.ultraThinMaterial)
             }
         }
-        .animation(.easeOut(duration: 0.18), value: sidebar)
     }
 
     var body: some View {
         content
-            .navigationTitle(documentName)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Label("Домой", systemImage: "house") }
+                    Button { dismiss() } label: { Label(AppLanguage.text("home"), systemImage: "house") }
                         .disabled(working)
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { renamePrompt = true } label: { Image(systemName: "pencil") }
-                        .accessibilityLabel("Переименовать документ")
-                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
-                    Button { recognize() } label: { Image(systemName: "text.viewfinder") }
-                        .accessibilityLabel("Распознать текст")
-                    PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .images) {
-                        Image(systemName: "plus")
+                ToolbarItem(placement: .principal) {
+                    Button { renamePrompt = true } label: {
+                        HStack(spacing: 5) {
+                            Text(documentName).lineLimit(1)
+                            Image(systemName: "pencil").font(.caption)
+                        }
+                        .font(.headline)
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Переименовать документ: \(documentName)")
                 }
             }
             .disabled(working)
-            .overlay { if working { ProgressView("Обрабатываю…") } }
+            .overlay { if working { ProgressView(AppLanguage.text("working")) } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { editorToolbar }
+            .fullScreenCover(isPresented: $scanning) {
+                ScanFlow(saved: { appendScannedPages() })
+            }
             .fullScreenCover(item: $editing) { target in
                 CropExisting(page: target.edit, number: target.number,
                              apply: { replace(target.source, with: $0) })
             }
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
             .sheet(item: $recognized) { TextSheet(text: $0.value) }
-            .alert("Переименовать документ", isPresented: renameBinding) {
-                TextField("Название", text: $documentName)
-                Button("Сохранить", action: renameDocument)
-                Button("Отмена", role: .cancel) { documentName = currentFileName }
+            .sheet(isPresented: $showSearch) {
+                PDFSearchSheet(document: holder.view.document, select: { selection in
+                    holder.view.setCurrentSelection(selection, animate: true)
+                    if let page = selection.pages.first { holder.view.go(to: page) }
+                })
+            }
+            .sheet(item: $editingOrder) { document in PageOrganizer(document: document, apply: reorder) }
+            .fileImporter(isPresented: $showMergePicker, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls): mergePDFs(urls)
+                case .failure: notice = AppLanguage.text("merge.pick.failed")
+                }
+            }
+            .alert(AppLanguage.text("rename.document"), isPresented: renameBinding) {
+                TextField(AppLanguage.text("name.placeholder"), text: $documentName)
+                Button(AppLanguage.text("save"), action: renameDocument)
+                Button(AppLanguage.text("cancel"), role: .cancel) { documentName = currentFileName }
+            }
+            .confirmationDialog(AppLanguage.text("delete.pages"), isPresented: $deleteSelectedConfirmation,
+                                titleVisibility: .visible) {
+                Button(AppLanguage.text("delete"), role: .destructive) { removeSelectedPages() }
+                Button(AppLanguage.text("cancel"), role: .cancel) {}
+            } message: {
+                Text(String(format: AppLanguage.text("selected.pages.message"), selectedPages.count))
             }
             .confirmationDialog("Удалить страницу?", isPresented: deleteBinding,
                                 titleVisibility: .visible, presenting: pendingDelete) { page in
-                Button("Удалить", role: .destructive) { remove(page) }
-                Button("Отмена", role: .cancel) { pendingDelete = nil }
+                Button(AppLanguage.text("delete"), role: .destructive) { remove(page) }
+                Button(AppLanguage.text("cancel"), role: .cancel) { pendingDelete = nil }
             } message: { page in
-                Text("Страница \((holder.view.document?.index(for: page) ?? 0) + 1)")
+                Text(String(format: AppLanguage.text("page.number"), (holder.view.document?.index(for: page) ?? 0) + 1))
             }
             .onAppear {
                 guard holder.view.document == nil else { return }
@@ -1748,14 +1856,64 @@ struct DocumentView: View {
                 holder.view.setNeedsLayout()
                 refreshPages()
             }
+            .onReceive(NotificationCenter.default.publisher(for: .PDFViewPageChanged, object: holder.view)) { _ in
+                currentPageTick &+= 1
+            }
             .onChange(of: picked, perform: addPickedImages)
-            .alert("Не получилось сохранить изменения", isPresented: $failed) {}
-            .alert("ScanPro", isPresented: noticeAlertBinding) {
-                Button("ОК", role: .cancel) { notice = nil }
+            .alert(AppLanguage.text("save.changes.failed"), isPresented: $failed) {}
+            .alert(AppLanguage.text("app.error"), isPresented: noticeAlertBinding) {
+                Button(AppLanguage.text("alert.ok"), role: .cancel) { notice = nil }
             } message: { Text(notice ?? "") }
     }
 
-    private var currentFileName: String { url.deletingPathExtension().lastPathComponent }
+    private var editorToolbar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .images) {
+                    editorTool(AppLanguage.text("add"), "photo.badge.plus")
+                }
+                editorButton(AppLanguage.text("scan"), "doc.viewfinder") { scanning = true }
+                editorButton(AppLanguage.text("rotate"), "rotate.right") {
+                    if let page = holder.view.currentPage { rotate(page) }
+                }
+                editorButton(AppLanguage.text("duplicate"), "plus.square.on.square") { duplicateCurrentPage() }
+                editorButton(AppLanguage.text("move"), "arrow.left.arrow.right") {
+                    if let document = holder.view.document { editingOrder = document }
+                }
+                editorButton(AppLanguage.text("delete"), "trash", destructive: true) {
+                    if let page = holder.view.currentPage { requestDelete(page) }
+                }
+                editorButton(AppLanguage.text("merge"), "doc.on.doc") { showMergePicker = true }
+                editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
+                ShareLink(item: activeURL) { editorTool(AppLanguage.text("export"), "square.and.arrow.up") }
+                editorButton(AppLanguage.text("recognize"), "text.viewfinder") { recognize() }
+                editorButton(AppLanguage.text("find"), "magnifyingglass") { showSearch = true }
+                editorButton(AppLanguage.text("signature"), "signature") { signing = true }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+        }
+        .background(.ultraThinMaterial)
+    }
+
+    private func editorTool(_ title: String, _ symbol: String, destructive: Bool = false) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+            Text(title).font(.caption2)
+        }
+        .foregroundStyle(destructive ? Color.red : Color.primary)
+        .frame(minWidth: 54, minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private func editorButton(_ title: String, _ symbol: String, destructive: Bool = false,
+                              action: @escaping () -> Void) -> some View {
+        Button(action: action) { editorTool(title, symbol, destructive: destructive) }
+            .buttonStyle(.plain)
+            .disabled(working)
+    }
+
+    private var currentFileName: String { activeURL.deletingPathExtension().lastPathComponent }
 
     func renameDocument() {
         let clean = documentName
@@ -1767,30 +1925,46 @@ struct DocumentView: View {
             return
         }
         guard clean != currentFileName else { return }
-        let destination = url.deletingLastPathComponent().appendingPathComponent(clean).appendingPathExtension("pdf")
+        let destination = activeURL.deletingLastPathComponent().appendingPathComponent(clean).appendingPathExtension("pdf")
+        guard destination.standardizedFileURL != activeURL.standardizedFileURL else { return }
         guard !FileManager.default.fileExists(atPath: destination.path) else {
             notice = "Файл с таким названием уже существует."
             documentName = currentFileName
             return
         }
         do {
-            try FileManager.default.moveItem(at: url, to: destination)
-            notice = "Документ переименован. Чтобы открыть его позже, найдите «\(destination.lastPathComponent)» на главном экране."
+            try FileManager.default.moveItem(at: activeURL, to: destination)
+            activeURL = destination
+            if let updatedDocument = PDFDocument(url: destination) {
+                holder.view.document = updatedDocument
+                holder.view.setNeedsLayout()
+                refreshPages()
+            }
+            documentName = clean
+            notice = "Документ переименован."
         } catch {
             notice = "Не удалось переименовать документ."
             documentName = currentFileName
         }
     }
 
-    func openSidebar() {
-        guard pageList.count > 1 else { return }
-        editMode = .inactive
-        withAnimation(.easeOut(duration: 0.18)) { sidebar = true }
-    }
-
-    func closeSidebar() {
-        withAnimation(.easeOut(duration: 0.18)) { sidebar = false }
-        editMode = .inactive
+    func appendScannedPages() {
+        let urls = draftPages()
+        guard !urls.isEmpty, let doc = holder.view.document else { return }
+        working = true
+        Task { @MainActor in
+            for sourceURL in urls {
+                guard let provider = CGDataProvider(url: sourceURL as CFURL),
+                      let cg = CGImage(jpegDataProviderSource: provider, decode: nil,
+                                       shouldInterpolate: true, intent: .defaultIntent),
+                      let data = await runInBackground({ PDFFileBuilder.pageData(UIImage(cgImage: cg)) }),
+                      let source = PDFDocument(data: data), let page = source.page(at: 0) else { continue }
+                holders.append(source)
+                doc.insert(page, at: doc.pageCount)
+            }
+            working = false
+            save()
+        }
     }
 
     func addPickedImages(_ items: [PhotosPickerItem]) {
@@ -1818,7 +1992,6 @@ struct DocumentView: View {
 
     func editPage(_ page: PDFPage) {
         guard let doc = holder.view.document else { return }
-        closeSidebar()
         holder.view.go(to: page)
         let box = page.bounds(for: .mediaBox)
         let turned = page.rotation % 180 != 0
@@ -1842,6 +2015,7 @@ struct DocumentView: View {
         while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
         for page in pages { doc.insert(page, at: doc.pageCount) }
         save()
+        selectedPages = selectedPages.intersection(Set(pages.map(ObjectIdentifier.init)))
         if let visiblePageID, let currentPage = pages.first(where: { ObjectIdentifier($0) == visiblePageID }) {
             holder.view.go(to: currentPage)
         } else if let first = pages.first {
@@ -1854,9 +2028,27 @@ struct DocumentView: View {
         deleteConfirmation = true
     }
 
+    func removeSelectedPages() {
+        guard let document = holder.view.document else { return }
+        let selected = pageList.filter { selectedPages.contains(ObjectIdentifier($0)) }
+        guard document.pageCount - selected.count >= 1 else {
+            notice = AppLanguage.text("keep.one.page")
+            return
+        }
+        let currentID = holder.view.currentPage.map(ObjectIdentifier.init)
+        let remaining = pageList.filter { !selectedPages.contains(ObjectIdentifier($0)) }
+        reorder(remaining)
+        selectedPages.removeAll()
+        if let currentID, let kept = remaining.first(where: { ObjectIdentifier($0) == currentID }) {
+            holder.view.go(to: kept)
+        }
+        save()
+    }
+
     func remove(_ page: PDFPage) {
         defer { pendingDelete = nil }
         guard let doc = holder.view.document, doc.index(for: page) != NSNotFound else { return }
+        selectedPages.remove(ObjectIdentifier(page))
         guard doc.pageCount > 1 else {
             notice = "В документе осталась одна страница. Удалить её нельзя, чтобы не оставить пустой PDF."
             return
@@ -1865,6 +2057,7 @@ struct DocumentView: View {
         doc.removePage(at: oldIndex)
         save()
         if let next = doc.page(at: min(oldIndex, doc.pageCount - 1)) { holder.view.go(to: next) }
+        refreshPages()
     }
 
     /// Впечатывает подпись внизу текущей страницы. Текст страницы остаётся текстом.
@@ -1942,8 +2135,13 @@ struct DocumentView: View {
         }
     }
 
-    func duplicate() {
-        guard let doc = holder.view.document, let page = holder.view.currentPage,
+    func duplicateCurrentPage() {
+        guard let page = holder.view.currentPage else { return }
+        duplicate(page)
+    }
+
+    func duplicate(_ page: PDFPage) {
+        guard let doc = holder.view.document,
               let data = page.dataRepresentation, let copyDocument = PDFDocument(data: data),
               let copy = copyDocument.page(at: 0) else { return }
         let index = doc.index(for: page)
@@ -1952,6 +2150,19 @@ struct DocumentView: View {
         save()
         if let inserted = doc.page(at: index + 1) { holder.view.go(to: inserted) }
     }
+
+    func mergePDFs(_ urls: [URL]) {
+        guard urls.count >= 2 else { notice = "Выберите минимум два PDF-файла."; return }
+        working = true
+        let destination = freeURL("Объединённый PDF \(stamp())")
+        Task { @MainActor in
+            let success = await runInBackground { PDFDocumentStore.merge(urls, to: destination) }
+            working = false
+            notice = success ? "Объединённый PDF сохранён: \(destination.lastPathComponent)" : "Не удалось объединить выбранные PDF-файлы."
+        }
+    }
+
+    func duplicate() { duplicateCurrentPage() }
 
     func exportCurrentPage() {
         guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
@@ -1965,7 +2176,7 @@ struct DocumentView: View {
         holder.view.layoutDocumentView()
         guard let document = holder.view.document else { return }
         refreshPages()
-        if !PDFDocumentStore.writeAtomically(document, to: url) { failed = true }
+        if !PDFDocumentStore.writeAtomically(document, to: activeURL) { failed = true }
     }
 }
 
@@ -1989,6 +2200,87 @@ struct RecognizedText: Identifiable {
     let value: String
 }
 
+struct PDFSearchSheet: View {
+    let document: PDFDocument?
+    let select: (PDFSelection) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [PDFSelection] = []
+    @State private var searching = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField(AppLanguage.text("find"), text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .submitLabel(.search)
+                        .onSubmit(runSearch)
+                    if !query.isEmpty {
+                        Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill") }
+                            .accessibilityLabel("Очистить поиск")
+                    }
+                }
+                .padding(12)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 13))
+                .padding()
+
+                if searching {
+                    ProgressView(AppLanguage.text("search.progress")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if results.isEmpty {
+                    ContentUnavailableView(query.isEmpty ? AppLanguage.text("find") : AppLanguage.text("no.results"),
+                                           systemImage: "doc.text.magnifyingglass",
+                                           description: Text(query.isEmpty ? AppLanguage.text("search.empty") : AppLanguage.text("search.try")))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(Array(results.enumerated()), id: \.offset) { index, selection in
+                        Button {
+                            select(selection)
+                            dismiss()
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(selection.string ?? query)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(3)
+                                if let page = selection.pages.first, let document {
+                                    Text("Страница \(document.index(for: page) + 1)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .listStyle(.plain)
+                }
+            }
+            .navigationTitle(AppLanguage.text("find"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("close")) { dismiss() } }
+                ToolbarItem(placement: .primaryAction) { Button(AppLanguage.text("find.button"), action: runSearch).disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || searching) }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private func runSearch() {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !term.isEmpty, let document else { results = []; return }
+        searching = true
+        Task { @MainActor in
+            let found = await runInBackground { document.findString(term, withOptions: [.caseInsensitive, .diacriticInsensitive]) }
+            results = found.sorted { lhs, rhs in
+                let li = lhs.pages.first.map { document.index(for: $0) } ?? Int.max
+                let ri = rhs.pages.first.map { document.index(for: $0) } ?? Int.max
+                return li < ri
+            }
+            searching = false
+        }
+    }
+}
+
 struct TextSheet: View {
     let text: String
     @Environment(\.dismiss) private var dismiss
@@ -2001,10 +2293,10 @@ struct TextSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
-            .navigationTitle("Текст")
+            .navigationTitle(AppLanguage.text("recognize"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("close")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button { UIPasteboard.general.string = text } label: { Image(systemName: "doc.on.doc") }
                 }
@@ -2020,47 +2312,98 @@ struct PageItem: Identifiable {
     let image: UIImage
 }
 
-/// Перетаскивание страниц за ручку справа. Изменения применяются по кнопке «Готово».
-struct PageOrganizer: View {
-    let document: PDFDocument
-    let apply: ([PDFPage]) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var items: [PageItem] = []
-    @State private var changed = false
+/// Компактная горизонтальная лента страниц с выделением, удалением и перестановкой.
+struct PageFilmstrip: View {
+    let pages: [PDFPage]
+    let currentIndex: Int
+    @Binding var selected: Set<ObjectIdentifier>
+    let open: (Int) -> Void
+    let reorder: ([PDFPage]) -> Void
+    let delete: (PDFPage) -> Void
+    let edit: (PDFPage) -> Void
+    let rotate: (PDFPage) -> Void
+    let duplicate: (PDFPage) -> Void
+    let deleteSelected: () -> Void
 
     var body: some View {
-        NavigationStack {
-            List {
-                ForEach(items) { item in
-                    HStack {
-                        Image(uiImage: item.image).resizable().aspectRatio(contentMode: .fit).frame(width: 60, height: 80)
-                        Text("Стр. \(document.index(for: item.page) + 1)")
+        VStack(spacing: 8) {
+            if !selected.isEmpty {
+                HStack(spacing: 16) {
+                    Text(String(format: AppLanguage.text("selected.count"), selected.count)).font(.caption.weight(.semibold))
+                    Spacer()
+                    Button(AppLanguage.text("done")) { selected.removeAll() }
+                    Button(role: .destructive, action: deleteSelected) {
+                        Label(AppLanguage.text("delete"), systemImage: "trash")
                     }
                 }
-                .onMove { from, to in
-                    items.move(fromOffsets: from, toOffset: to)
-                    changed = true
-                }
+                .padding(.horizontal, 16)
             }
-            .environment(\.editMode, .constant(.active))
-            .navigationTitle("Порядок страниц")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") {
-                        if changed { apply(items.map { $0.page }) }
-                        dismiss()
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
+                            let identifier = ObjectIdentifier(page)
+                            VStack(spacing: 5) {
+                                PageThumbnail(page: page, rotation: page.rotation)
+                                    .frame(width: 70, height: 90)
+                                    .padding(3)
+                                    .background {
+                                        RoundedRectangle(cornerRadius: 9)
+                                            .fill(selected.contains(identifier) ? Color.mint.opacity(0.24) : Color.clear)
+                                    }
+                                    .overlay {
+                                        RoundedRectangle(cornerRadius: 9)
+                                            .stroke(index == currentIndex ? Color.mint :
+                                                        selected.contains(identifier) ? Color.mint.opacity(0.8) : Color.white.opacity(0.12),
+                                                    lineWidth: index == currentIndex || selected.contains(identifier) ? 2 : 1)
+                                    }
+                                    .overlay(alignment: .topTrailing) {
+                                        if selected.contains(identifier) {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .font(.system(size: 17, weight: .bold))
+                                                .symbolRenderingMode(.palette)
+                                                .foregroundStyle(.white, .mint)
+                                                .offset(x: 5, y: -5)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                                    .onTapGesture {
+                                        if !selected.isEmpty {
+                                            toggle(identifier)
+                                        } else {
+                                            open(index)
+                                        }
+                                    }
+                                    .onLongPressGesture(minimumDuration: 0.32) {
+                                        toggle(identifier)
+                                    }
+                                    .contextMenu {
+                                        Button { open(index); edit(page) } label: { Label(AppLanguage.text("crop.page"), systemImage: "crop.rotate") }
+                                        Button { rotate(page) } label: { Label(AppLanguage.text("rotate"), systemImage: "rotate.right") }
+                                        Button { duplicate(page) } label: { Label(AppLanguage.text("duplicate"), systemImage: "plus.square.on.square") }
+                                        Button { delete(page) } label: { Label(AppLanguage.text("delete"), systemImage: "trash") }
+                                    }
+                                Text("\(index + 1)")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(index == currentIndex ? Color.mint : Color.secondary)
+                            }
+                            .id(index)
+                        }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 3)
                 }
-            }
-            .onAppear {
-                guard items.isEmpty else { return }
-                items = (0..<document.pageCount).compactMap { document.page(at: $0) }.map {
-                    PageItem(page: $0, image: $0.thumbnail(of: CGSize(width: 120, height: 160), for: .mediaBox))
+                .onChange(of: currentIndex) { _, index in
+                    withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(index, anchor: .center) }
                 }
             }
         }
+
+    }
+
+    private func toggle(_ identifier: ObjectIdentifier) {
+        if selected.contains(identifier) { selected.remove(identifier) }
+        else { selected.insert(identifier) }
     }
 }
 
@@ -2137,6 +2480,51 @@ func authenticate() async -> Bool {
 }
 
 /// Замок: при уходе в фон экран с документами убирается до проверки.
+struct AppSettingsSheet: View {
+    @Binding var selection: String
+    @State private var languageRefresh = false
+    @Environment(\.dismiss) private var dismiss
+
+    private let choices: [(String, String)] = [
+        ("system", "🌐  " + AppLanguage.text("system.language")),
+        ("ru", "🇷🇺  Русский"), ("en", "🇬🇧  English"), ("es", "🇪🇸  Español"),
+        ("fr", "🇫🇷  Français"), ("de", "🇩🇪  Deutsch"), ("it", "🇮🇹  Italiano"),
+        ("pt", "🇵🇹  Português"), ("zh-Hans", "🇨🇳  中文（简体）"),
+        ("ja", "🇯🇵  日本語"), ("ar", "🇸🇦  العربية")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(AppLanguage.text("language")) {
+                    Picker(AppLanguage.text("language"), selection: $selection) {
+                        ForEach(choices, id: \.0) { code, title in
+                            Text(title).tag(code)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    .onChange(of: selection) { _, _ in languageRefresh.toggle() }
+                }
+                Section {
+                    Text(AppLanguage.text("language.note"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle(AppLanguage.text("settings"))
+            .navigationBarTitleDisplayMode(.inline)
+            .id(languageRefresh)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text("done")) { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
 struct LockGate: View {
     @AppStorage("lock") private var lock = false
     @State private var unlocked = false
@@ -2149,7 +2537,7 @@ struct LockGate: View {
             } else {
                 VStack(spacing: 20) {
                     Image(systemName: "lock.fill").font(.largeTitle)
-                    Button("Разблокировать", action: unlock).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    Button(AppLanguage.text("lock.unlock"), action: unlock).buttonStyle(.borderedProminent).foregroundStyle(.black)
                 }
                 .onAppear(perform: unlock)
             }
@@ -2183,18 +2571,66 @@ struct MergeOrder: View {
                     .onMove { urls.move(fromOffsets: $0, toOffset: $1) }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("Порядок файлов")
+            .navigationTitle(AppLanguage.text("file.order"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Объединить") {
+                    Button(AppLanguage.text("merge.action")) {
                         merge(urls)
                         dismiss()
                     }
                 }
             }
         }
+    }
+}
+
+struct PageOrganizer: View {
+    @State private var pages: [PDFPage]
+    let apply: ([PDFPage]) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    init(document: PDFDocument, apply: @escaping ([PDFPage]) -> Void) {
+        _pages = State(initialValue: (0..<document.pageCount).compactMap { document.page(at: $0) })
+        self.apply = apply
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(Array(pages.enumerated()), id: \.offset) { index, page in
+                    HStack(spacing: 14) {
+                        PageThumbnail(page: page, rotation: page.rotation)
+                            .frame(width: 48, height: 64)
+                        Text("Страница \(index + 1)")
+                            .font(.body.weight(.medium))
+                        Spacer()
+                        Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(.secondary)
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                .onMove { pages.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .environment(\.editMode, .constant(.active))
+            .scrollContentBackground(.hidden)
+            .background(Color(uiColor: .systemBackground))
+            .navigationTitle(AppLanguage.text("page.order"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("cancel")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text("done")) {
+                        apply(pages)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 
@@ -2230,23 +2666,23 @@ struct SignaturePad: View {
                             strokes[strokes.count - 1].append(value.location)
                         }
                         .onEnded { _ in drawing = false })
-                Picker("Где поставить", selection: $position) {
-                    Text("Слева").tag(CGFloat(0))
-                    Text("По центру").tag(CGFloat(0.5))
-                    Text("Справа").tag(CGFloat(1))
+                Picker(AppLanguage.text("signature.position"), selection: $position) {
+                    Text(AppLanguage.text("left")).tag(CGFloat(0))
+                    Text(AppLanguage.text("center")).tag(CGFloat(0.5))
+                    Text(AppLanguage.text("right")).tag(CGFloat(1))
                 }
                 .pickerStyle(.segmented)
-                Button("Стереть") { strokes = [] }
+                Button(AppLanguage.text("signature.clear")) { strokes = [] }
                 Spacer()
             }
             .padding()
-            .navigationTitle("Подпись внизу страницы")
+            .navigationTitle(AppLanguage.text("signature.title"))
             .navigationBarTitleDisplayMode(.inline)
             .interactiveDismissDisabled()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Поставить", action: finish).disabled(strokes.isEmpty)
+                    Button(AppLanguage.text("signature.place"), action: finish).disabled(strokes.isEmpty)
                 }
             }
         }
@@ -2295,101 +2731,8 @@ struct CropExisting: View {
     }
 }
 
-/// Лента страниц с ленивой отрисовкой: миниатюры создаются только для видимых строк.
-struct PageSidebar: View {
-    let pages: [PDFPage]
-    let open: (PDFPage) -> Void
-    let reorder: ([PDFPage]) -> Void
-    @Binding var editMode: EditMode
-    let delete: (PDFPage) -> Void
-    let edit: (PDFPage) -> Void
-    @State private var selectedPage: PDFPage?
-    @State private var showDelete = false
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button {
-                    withAnimation(.easeOut(duration: 0.15)) {
-                        editMode = editMode == .active ? .inactive : .active
-                    }
-                } label: {
-                    Image(systemName: editMode == .active ? "checkmark" : "arrow.up.arrow.down")
-                        .frame(width: 36, height: 36)
-                        .background(.thinMaterial, in: Circle())
-                }
-                .accessibilityLabel(editMode == .active ? "Завершить сортировку" : "Изменить порядок страниц")
-                Spacer(minLength: 0)
-                if editMode == .active, let page = selectedPage {
-                    Button { edit(page) } label: { Image(systemName: "crop.rotate").frame(width: 36, height: 36) }
-                        .accessibilityLabel("Редактировать выбранную страницу")
-                    Button(role: .destructive) { showDelete = true } label: {
-                        Image(systemName: "trash").frame(width: 36, height: 36)
-                    }
-                    .accessibilityLabel("Удалить выбранную страницу")
-                }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 8)
-            .padding(.top, 8)
-            List {
-                ForEach(Array(pages.enumerated()), id: \.element) { index, page in
-                    VStack(spacing: 4) {
-                        SidebarThumbnail(page: page, rotation: page.rotation)
-                        Text("\(index + 1)").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(4)
-                    .background(selectedPage == page ? Color.mint.opacity(0.18) : .clear,
-                                in: RoundedRectangle(cornerRadius: 9))
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        if editMode == .active { selectedPage = page }
-                        else { open(page) }
-                    }
-                    .onLongPressGesture(minimumDuration: 0.35) {
-                        selectedPage = page
-                        withAnimation(.easeOut(duration: 0.15)) { editMode = .active }
-                    }
-                    .contextMenu {
-                        Button { edit(page) } label: { Label("Обрезать и выпрямить", systemImage: "crop.rotate") }
-                        Button {
-                            page.rotation = (page.rotation + 90) % 360
-                            reorder(pages)
-                        } label: { Label("Повернуть на 90°", systemImage: "rotate.right") }
-                        Button(role: .destructive) {
-                            selectedPage = page
-                            showDelete = true
-                        } label: { Label("Удалить страницу", systemImage: "trash") }
-                    }
-                    .listRowInsets(EdgeInsets(top: 3, leading: 5, bottom: 3, trailing: 5))
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(Color.clear)
-                    .tag(page)
-                }
-                .onMove { from, to in
-                    var changed = pages
-                    changed.move(fromOffsets: from, toOffset: to)
-                    reorder(changed)
-                }
-            }
-            .listStyle(.plain)
-            .environment(\.editMode, $editMode)
-            .scrollContentBackground(.hidden)
-        }
-        .confirmationDialog("Удалить выбранную страницу?", isPresented: $showDelete,
-                            titleVisibility: .visible) {
-            Button("Удалить", role: .destructive) {
-                if let selectedPage { delete(selectedPage) }
-                selectedPage = nil
-            }
-        } message: {
-            Text("Страница будет удалена из PDF.")
-        }
-    }
-}
-
-struct SidebarThumbnail: View {
+struct PageThumbnail: View {
     let page: PDFPage
     let rotation: Int
     @State private var image: UIImage?

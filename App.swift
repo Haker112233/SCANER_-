@@ -33,6 +33,8 @@ struct Page {
     var image: UIImage
     var quad: [CGPoint]
     var turns = 0
+    // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
+    var bends = [CGPoint](repeating: .zero, count: 4)
     var enhance = true
 
     init(_ source: UIImage) {
@@ -40,6 +42,71 @@ struct Page {
         let request = VNDetectDocumentSegmentationRequest()
         if let cg = image.cgImage { try? VNImageRequestHandler(cgImage: cg).perform([request]) }
         if let r = request.results?.first, r.confidence > 0.5 { quad = corners(r) } else { quad = fullQuad }
+    }
+
+    static let edges = [(0, 1), (1, 2), (3, 2), (0, 3)]
+
+    func edge(_ i: Int, _ t: CGFloat) -> CGPoint {
+        let a = quad[Page.edges[i].0], b = quad[Page.edges[i].1]
+        let k = 4 * t * (1 - t)
+        return CGPoint(x: a.x + (b.x - a.x) * t + bends[i].x * k, y: a.y + (b.y - a.y) * t + bends[i].y * k)
+    }
+
+    // точка внутри листа с учётом всех четырёх изогнутых краёв
+    func surface(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
+        let t = edge(0, u), b = edge(2, u), l = edge(3, v), r = edge(1, v)
+        func mix(_ k: KeyPath<CGPoint, CGFloat>) -> CGFloat {
+            let top = quad[0][keyPath: k] * (1 - u) + quad[1][keyPath: k] * u
+            let bottom = quad[3][keyPath: k] * (1 - u) + quad[2][keyPath: k] * u
+            let flat = top * (1 - v) + bottom * v
+            let vertical = t[keyPath: k] * (1 - v) + b[keyPath: k] * v
+            let horizontal = l[keyPath: k] * (1 - u) + r[keyPath: k] * u
+            return vertical + horizontal - flat
+        }
+        return CGPoint(x: mix(\.x), y: mix(\.y))
+    }
+
+    // режем изогнутый лист на мелкие клетки и выпрямляем каждую
+    func flatten(_ input: CIImage) -> CIImage? {
+        let w = input.extent.width, h = input.extent.height
+        func length(_ i: Int) -> CGFloat {
+            var total: CGFloat = 0
+            for n in 0..<20 {
+                let a = edge(i, CGFloat(n) / 20), b = edge(i, CGFloat(n + 1) / 20)
+                total += hypot((b.x - a.x) * w, (b.y - a.y) * h)
+            }
+            return total
+        }
+        let size = CGSize(width: ((length(0) + length(2)) / 2).rounded(), height: ((length(1) + length(3)) / 2).rounded())
+        if size.width < 10 || size.height < 10 { return nil }
+        let cols = 24, rows = 32
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            for row in 0..<rows {
+                for col in 0..<cols {
+                    let u0 = CGFloat(col) / CGFloat(cols), u1 = CGFloat(col + 1) / CGFloat(cols)
+                    let v0 = CGFloat(row) / CGFloat(rows), v1 = CGFloat(row + 1) / CGFloat(rows)
+                    func point(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
+                        let p = surface(u, v)
+                        return CGPoint(x: p.x * w, y: (1 - p.y) * h)
+                    }
+                    let fix = CIFilter.perspectiveCorrection()
+                    fix.inputImage = input
+                    fix.topLeft = point(u0, v0)
+                    fix.topRight = point(u1, v0)
+                    fix.bottomRight = point(u1, v1)
+                    fix.bottomLeft = point(u0, v1)
+                    if let out = fix.outputImage, let cell = ciContext.createCGImage(out, from: out.extent) {
+                        UIImage(cgImage: cell).draw(in: CGRect(x: u0 * size.width, y: v0 * size.height,
+                                                               width: size.width / CGFloat(cols) + 0.7,
+                                                               height: size.height / CGFloat(rows) + 0.7))
+                    }
+                }
+            }
+        }
+        return image.cgImage.map { CIImage(cgImage: $0) }
     }
 
     func render() -> UIImage {
@@ -54,6 +121,7 @@ struct Page {
         fix.bottomRight = p[2]
         fix.bottomLeft = p[3]
         var out = fix.outputImage ?? input
+        if bends.contains(where: { $0 != .zero }), let flat = flatten(input) { out = flat }
         if enhance {
             let f = CIFilter.documentEnhancer()
             f.inputImage = out
@@ -371,7 +439,30 @@ struct Editor: View {
     var handles: some View {
         GeometryReader { geo in
             ZStack {
-                Quad(points: page.quad).stroke(Color.mint, lineWidth: 2)
+                Path { path in
+                    for e in 0..<4 {
+                        for n in 0...30 {
+                            let p = page.edge(e, CGFloat(n) / 30)
+                            let q = CGPoint(x: p.x * geo.size.width, y: p.y * geo.size.height)
+                            if n == 0 { path.move(to: q) } else { path.addLine(to: q) }
+                        }
+                    }
+                }
+                .stroke(Color.mint, lineWidth: 2)
+                ForEach(0..<4, id: \.self) { e in
+                    Capsule()
+                        .fill(Color.white.opacity(0.7))
+                        .frame(width: e % 2 == 0 ? 36 : 14, height: e % 2 == 0 ? 14 : 36)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .position(x: page.edge(e, 0.5).x * geo.size.width, y: page.edge(e, 0.5).y * geo.size.height)
+                        .gesture(DragGesture(coordinateSpace: .named("crop")).onChanged { v in
+                            let a = page.quad[Page.edges[e].0], b = page.quad[Page.edges[e].1]
+                            let x = min(1, max(0, v.location.x / geo.size.width))
+                            let y = min(1, max(0, v.location.y / geo.size.height))
+                            page.bends[e] = CGPoint(x: x - (a.x + b.x) / 2, y: y - (a.y + b.y) / 2)
+                        })
+                }
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
                         .fill(Color.mint.opacity(0.6))
@@ -409,6 +500,9 @@ struct HomeView: View {
     @State private var renaming: URL?
     @State private var name = ""
     @State private var query = ""
+    @State private var imported: [PhotosPickerItem] = []
+    @State private var working = false
+    @State private var importFailed = false
 
     var shown: [URL] { files.filter { query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query) } }
 
@@ -418,6 +512,17 @@ struct HomeView: View {
                 ForEach(shown, id: \.self) { url in row(url) }
             }
             .navigationTitle("Мой сканер")
+            .toolbar {
+                PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
+                    Label("Из фото", systemImage: "photo.on.rectangle")
+                }
+                .disabled(working)
+            }
+            .overlay { if working { ProgressView("Делаю скан…") } }
+            .onChange(of: imported) { _, items in
+                if !items.isEmpty { importPhotos(items) }
+            }
+            .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
             .searchable(text: $query, prompt: "Поиск по названию")
             .safeAreaInset(edge: .bottom) {
                 Button { scanning = true } label: {
@@ -434,6 +539,29 @@ struct HomeView: View {
                 Button("Отмена", role: .cancel) {}
             }
             .onAppear(perform: reload)
+        }
+    }
+
+    func importPhotos(_ items: [PhotosPickerItem]) {
+        working = true
+        Task { @MainActor in
+            let pdf = PDFDocument()
+            for item in items {
+                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
+                   let jpeg = Page(image).render().jpegData(compressionQuality: 0.95), let small = UIImage(data: jpeg),
+                   let page = PDFPage(image: small) {
+                    pdf.insert(page, at: pdf.pageCount)
+                }
+            }
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd HH-mm-ss"
+            let url = docs.appendingPathComponent("Скан \(f.string(from: Date())).pdf")
+            let ok = pdf.pageCount > 0 && pdf.write(to: url)
+            importFailed = !ok || pdf.pageCount < items.count
+            imported = []
+            working = false
+            reload()
+            if ok { opened = url }
         }
     }
 
@@ -477,15 +605,33 @@ struct HomeView: View {
     }
 }
 
+final class FitPDFView: PDFView {
+    private var fitted = CGSize.zero
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if document != nil && bounds.size != fitted && bounds.width > 0 {
+            fitted = bounds.size
+            fit()
+        }
+    }
+
+    func fit() {
+        let best = scaleFactorForSizeToFit
+        if best <= 0 { return }
+        minScaleFactor = best * 0.5
+        maxScaleFactor = best * 8
+        scaleFactor = best
+    }
+}
+
 final class PDFHolder {
-    let view = PDFView()
+    let view = FitPDFView()
 }
 
 struct PDFScreen: UIViewRepresentable {
     let holder: PDFHolder
     func makeUIView(context: Context) -> PDFView {
-        holder.view.autoScales = true
-        holder.view.maxScaleFactor = 8
         return holder.view
     }
     func updateUIView(_ v: PDFView, context: Context) {}
@@ -513,6 +659,7 @@ struct DocumentView: View {
             }
             .onAppear {
                 if let data = try? Data(contentsOf: url) { holder.view.document = PDFDocument(data: data) }
+                holder.view.setNeedsLayout()
             }
             .onChange(of: picked) { _, items in
                 if items.isEmpty { return }
@@ -534,6 +681,7 @@ struct DocumentView: View {
         guard let page = holder.view.currentPage else { return }
         page.rotation += 90
         save()
+        holder.view.fit()
     }
 
     func move(_ step: Int) {

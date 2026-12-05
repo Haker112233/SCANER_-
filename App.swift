@@ -7,10 +7,12 @@ import PhotosUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import UniformTypeIdentifiers
+import LocalAuthentication
+import CoreText
 
 @main
 struct ScannerApp: App {
-    var body: some Scene { WindowGroup { HomeView().preferredColorScheme(.dark).tint(.mint) } }
+    var body: some Scene { WindowGroup { LockGate().preferredColorScheme(.dark).tint(.mint) } }
 }
 
 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -61,6 +63,35 @@ enum PDFFileBuilder {
         UIImage(cgImage: cgImage).draw(in: CGRect(x: (pageRect.width - size.width) / 2,
                                                   y: (pageRect.height - size.height) / 2,
                                                   width: size.width, height: size.height))
+        addTextLayer(cgImage, in: CGRect(x: (pageRect.width - size.width) / 2,
+                                         y: (pageRect.height - size.height) / 2,
+                                         width: size.width, height: size.height), context: context.cgContext)
+    }
+
+    /// Невидимый распознанный текст поверх картинки: его можно искать и выделять.
+    static func addTextLayer(_ image: CGImage, in rect: CGRect, context: CGContext) {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["ru-RU", "en-US"]
+        guard (try? VNImageRequestHandler(cgImage: image).perform([request])) != nil else { return }
+        for observation in request.results ?? [] {
+            guard let text = observation.topCandidates(1).first?.string else { continue }
+            let box = observation.boundingBox
+            let height = box.height * rect.height
+            let font = UIFont.systemFont(ofSize: max(1, height * 0.8))
+            let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+            guard width > 0 else { continue }
+            context.saveGState()
+            context.translateBy(x: rect.minX + box.minX * rect.width,
+                                y: rect.minY + (1 - box.minY) * rect.height - height * 0.2)
+            context.scaleBy(x: box.width * rect.width / width, y: -1)
+            context.textMatrix = .identity
+            context.textPosition = .zero
+            context.setTextDrawingMode(.invisible)
+            CTLineDraw(line, context)
+            context.restoreGState()
+        }
     }
 
     /// Одна страница A4 из фото (для добавления в готовый PDF).
@@ -746,6 +777,7 @@ struct HomeView: View {
     @State private var working = false
     @State private var importFailed = false
     @State private var showMergePicker = false
+    @State private var mergeQueue: MergeQueue?
     @State private var merging = false
     @State private var mergeFailed = false
     @State private var deleting: URL?
@@ -753,6 +785,7 @@ struct HomeView: View {
 
     @State private var texts: [URL: String] = [:]
     @State private var indexing = false
+    @AppStorage("lock") private var lock = false
 
     var shown: [URL] {
         files.filter {
@@ -786,6 +819,9 @@ struct HomeView: View {
             }
             .navigationTitle("ScanPro")
             .toolbar {
+                Button { toggleLock() } label: {
+                    Label(lock ? "Выключить замок" : "Включить замок", systemImage: lock ? "lock.fill" : "lock.open")
+                }
                 Button {
                     showMergePicker = true
                 } label: {
@@ -804,6 +840,9 @@ struct HomeView: View {
                     ProgressView("Обрабатываю…")
                 }
             }
+            .sheet(item: $mergeQueue) { queue in
+                MergeOrder(urls: queue.urls, merge: mergePDFs)
+            }
             .fileImporter(isPresented: $showMergePicker,
                           allowedContentTypes: [.pdf],
                           allowsMultipleSelection: true) { result in
@@ -813,7 +852,7 @@ struct HomeView: View {
                         mergeFailed = true
                         return
                     }
-                    mergePDFs(urls)
+                    mergeQueue = MergeQueue(urls: urls)
                 case .failure:
                     mergeFailed = true
                 }
@@ -925,6 +964,17 @@ struct HomeView: View {
                     mergeFailed = true
                 }
             }
+        }
+    }
+
+    func toggleLock() {
+        // без этой строки в Info.plist обращение к Face ID роняет приложение
+        guard Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil else {
+            fileError = "Добавь в Info.plist ключ NSFaceIDUsageDescription, тогда замок заработает."
+            return
+        }
+        Task { @MainActor in
+            if await authenticate() { lock.toggle() }
         }
     }
 
@@ -1129,6 +1179,7 @@ struct DocumentView: View {
     @State private var holders: [PDFDocument] = []
     @State private var working = false
     @State private var showPages = false
+    @State private var signing = false
     @State private var recognized: RecognizedText?
 
     var body: some View {
@@ -1141,6 +1192,7 @@ struct DocumentView: View {
                     Section("Текущая страница") {
                         Button { rotate() } label: { Label("Повернуть на 90°", systemImage: "rotate.right") }
                         Button { duplicate() } label: { Label("Дублировать страницу", systemImage: "plus.square.on.square") }
+                        Button { signing = true } label: { Label("Подписать", systemImage: "signature") }
                         Button { exportCurrentPage() } label: { Label("Сохранить страницу отдельно", systemImage: "doc.badge.arrow.up") }
                     }
                     Section("Документ") {
@@ -1160,6 +1212,7 @@ struct DocumentView: View {
                     PageOrganizer(document: document, apply: reorder)
                 }
             }
+            .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
             .sheet(item: $recognized) { TextSheet(text: $0.value) }
             .onAppear {
                 guard holder.view.document == nil else { return }
@@ -1214,6 +1267,38 @@ struct DocumentView: View {
         for page in pages { doc.insert(page, at: doc.pageCount) }
         save()
         if let first = doc.page(at: 0) { holder.view.go(to: first) }
+    }
+
+    /// Впечатывает подпись внизу текущей страницы. Текст страницы остаётся текстом.
+    func sign(_ signature: UIImage, _ position: CGFloat) {
+        guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
+        let box = page.bounds(for: .mediaBox)
+        let turned = page.rotation % 180 != 0
+        let bounds = CGRect(origin: .zero, size: turned ? CGSize(width: box.height, height: box.width) : box.size)
+        let data = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage()
+            let cg = context.cgContext
+            cg.saveGState()
+            cg.translateBy(x: 0, y: bounds.height)
+            cg.scaleBy(x: 1, y: -1)
+            page.draw(with: .mediaBox, to: cg)
+            cg.restoreGState()
+            let width = bounds.width * 0.3
+            let height = width * signature.size.height / max(1, signature.size.width)
+            let margin = bounds.width * 0.07
+            signature.draw(in: CGRect(x: margin + (bounds.width - width - margin * 2) * position,
+                                      y: bounds.height - height - margin, width: width, height: height))
+        }
+        guard let source = PDFDocument(data: data), let signed = source.page(at: 0) else {
+            failed = true
+            return
+        }
+        holders.append(source)
+        let index = doc.index(for: page)
+        doc.removePage(at: index)
+        doc.insert(signed, at: index)
+        save()
+        holder.view.go(to: signed)
     }
 
     func recognize() {
@@ -1455,5 +1540,146 @@ func compressPDF(_ url: URL, to destination: URL) -> String {
         return written == document.pageCount ? "Файл уже компактный, копия не нужна." : failure
     }
     let format = { (n: Int) in ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
-    return "Готово: было \(format(before)), стало \(format(after)). Оригинал на месте. Текстовый слой в копии не сохраняется."
+    return "Готово: было \(format(before)), стало \(format(after)). Оригинал на месте. Текст в копии распознан заново."
+}
+
+@MainActor
+func authenticate() async -> Bool {
+    let context = LAContext()
+    return (try? await context.evaluatePolicy(.deviceOwnerAuthentication,
+                                              localizedReason: "Доступ к твоим документам")) ?? false
+}
+
+/// Замок: при уходе в фон экран с документами убирается до проверки.
+struct LockGate: View {
+    @AppStorage("lock") private var lock = false
+    @State private var unlocked = false
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        Group {
+            if !lock || unlocked {
+                HomeView().onAppear { if !lock { unlocked = true } }
+            } else {
+                VStack(spacing: 20) {
+                    Image(systemName: "lock.fill").font(.largeTitle)
+                    Button("Разблокировать", action: unlock).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                }
+                .onAppear(perform: unlock)
+            }
+        }
+        .onChange(of: phase) { _, value in
+            if value == .background && lock { unlocked = false }
+        }
+    }
+
+    func unlock() {
+        Task { @MainActor in
+            if await authenticate() { unlocked = true }
+        }
+    }
+}
+
+struct MergeQueue: Identifiable {
+    let id = UUID()
+    let urls: [URL]
+}
+
+struct MergeOrder: View {
+    @State var urls: [URL]
+    let merge: ([URL]) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(urls, id: \.self) { Text($0.lastPathComponent) }
+                    .onMove { urls.move(fromOffsets: $0, toOffset: $1) }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Порядок файлов")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Объединить") {
+                        merge(urls)
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SignaturePad: View {
+    let apply: (UIImage, CGFloat) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var strokes: [[CGPoint]] = []
+    @State private var drawing = false
+    @State private var position: CGFloat = 1
+
+    var path: Path {
+        var path = Path()
+        for stroke in strokes {
+            path.addLines(stroke)
+        }
+        return path
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 20) {
+                path.stroke(Color.black, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .frame(width: 320, height: 160)
+                    .background(Color.white)
+                    .contentShape(Rectangle())
+                    .clipped()
+                    .gesture(DragGesture(minimumDistance: 0)
+                        .onChanged { value in
+                            if !drawing {
+                                strokes.append([])
+                                drawing = true
+                            }
+                            strokes[strokes.count - 1].append(value.location)
+                        }
+                        .onEnded { _ in drawing = false })
+                Picker("Где поставить", selection: $position) {
+                    Text("Слева").tag(CGFloat(0))
+                    Text("По центру").tag(CGFloat(0.5))
+                    Text("Справа").tag(CGFloat(1))
+                }
+                .pickerStyle(.segmented)
+                Button("Стереть") { strokes = [] }
+                Spacer()
+            }
+            .padding()
+            .navigationTitle("Подпись внизу страницы")
+            .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Поставить", action: finish).disabled(strokes.isEmpty)
+                }
+            }
+        }
+    }
+
+    func finish() {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 320, height: 160), format: format).image { context in
+            let cg = context.cgContext
+            cg.addPath(path.cgPath)
+            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.setLineWidth(3)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            cg.strokePath()
+        }
+        apply(image, position)
+        dismiss()
+    }
 }

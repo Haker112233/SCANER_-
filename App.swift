@@ -6,6 +6,7 @@ import PDFKit
 import PhotosUI
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import UniformTypeIdentifiers
 
 @main
 struct ScannerApp: App {
@@ -16,9 +17,58 @@ let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask
 let ciContext = CIContext()
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
 
+/// Тяжёлую работу уводим с главного потока, чтобы интерфейс не замирал.
+func background<T>(_ work: @escaping () -> T) async -> T {
+    await withCheckedContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+            continuation.resume(returning: autoreleasepool { work() })
+        }
+    }
+}
+
+/// Свободное имя файла: ничего не перезаписываем молча.
+func freeURL(_ name: String) -> URL {
+    var url = docs.appendingPathComponent("\(name).pdf")
+    var n = 2
+    while FileManager.default.fileExists(atPath: url.path) {
+        url = docs.appendingPathComponent("\(name) (\(n)).pdf")
+        n += 1
+    }
+    return url
+}
+
+func stamp() -> String {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd HH-mm-ss"
+    return f.string(from: Date())
+}
+
+func fileDate(_ url: URL, _ key: URLResourceKey) -> Date {
+    let values = try? url.resourceValues(forKeys: [key])
+    return (key == .creationDateKey ? values?.creationDate : values?.contentModificationDate) ?? .distantPast
+}
+
 /// Создаёт PDF по одной странице за раз: изображения не накапливаются в PDFDocument.
 enum PDFFileBuilder {
     static let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4, points
+
+    static func draw(_ cgImage: CGImage, in context: UIGraphicsPDFRendererContext) {
+        context.beginPage()
+        let source = CGSize(width: cgImage.width, height: cgImage.height)
+        let scale = min(pageRect.width / source.width, pageRect.height / source.height)
+        let size = CGSize(width: source.width * scale, height: source.height * scale)
+        UIImage(cgImage: cgImage).draw(in: CGRect(x: (pageRect.width - size.width) / 2,
+                                                  y: (pageRect.height - size.height) / 2,
+                                                  width: size.width, height: size.height))
+    }
+
+    /// Одна страница A4 из фото (для добавления в готовый PDF).
+    static func pageData(_ image: UIImage) -> Data? {
+        guard let jpeg = image.jpegData(compressionQuality: 0.92),
+              let cgImage = UIImage(data: jpeg)?.cgImage else { return nil }
+        return UIGraphicsPDFRenderer(bounds: pageRect).pdfData { draw(cgImage, in: $0) }
+    }
 
     @discardableResult
     static func write(imageURLs: [URL], to destination: URL) throws -> Int {
@@ -33,14 +83,7 @@ enum PDFFileBuilder {
                     autoreleasepool {
                         guard let image = UIImage(contentsOfFile: imageURL.path),
                               let cgImage = image.cgImage else { return }
-                        context.beginPage()
-                        let sourceSize = CGSize(width: cgImage.width, height: cgImage.height)
-                        let scale = min(pageRect.width / sourceSize.width, pageRect.height / sourceSize.height)
-                        let size = CGSize(width: sourceSize.width * scale, height: sourceSize.height * scale)
-                        let rect = CGRect(x: (pageRect.width - size.width) / 2,
-                                          y: (pageRect.height - size.height) / 2,
-                                          width: size.width, height: size.height)
-                        UIImage(cgImage: cgImage).draw(in: rect)
+                        draw(cgImage, in: context)
                         written += 1
                     }
                 }
@@ -367,7 +410,8 @@ let draftDir = docs.appendingPathComponent("draft", isDirectory: true)
 
 func draftPages() -> [URL] {
     let all = (try? FileManager.default.contentsOfDirectory(at: draftDir, includingPropertiesForKeys: nil)) ?? []
-    return all.filter { $0.pathExtension == "jpg" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    return all.filter { $0.pathExtension == "jpg" }
+        .sorted { fileDate($0, .creationDateKey) < fileDate($1, .creationDateKey) }
 }
 
 func clearDraft() { try? FileManager.default.removeItem(at: draftDir) }
@@ -381,6 +425,7 @@ struct ScanFlow: View {
     @State private var picked: PhotosPickerItem?
     @State private var failed = false
     @State private var confirmExit = false
+    @State private var busy = false
     @AppStorage("book") private var book = false
 
     var body: some View {
@@ -390,18 +435,23 @@ struct ScanFlow: View {
                 Editor(page: Binding(get: { current ?? page }, set: { current = $0 }),
                        count: pages.count + 1,
                        retake: { current = nil; camera.start() },
-                       next: { if keep() { camera.start() } },
-                       save: { if keep() { savePDF() } },
+                       next: { Task { if await keep() { camera.start() } } },
+                       save: { Task { if await keep() { await savePDF() } } },
                        close: { confirmExit = true })
             } else {
                 cameraScreen
             }
         }
-        .onAppear {
-            camera.onPhoto = { image in
-                camera.stop()
-                current = Page(image)
+        .disabled(busy)
+        .overlay {
+            if busy {
+                ProgressView("Обрабатываю…")
+                    .padding()
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
             }
+        }
+        .onAppear {
+            camera.onPhoto = { image in process(image) }
             camera.start()
         }
         .onDisappear { camera.stop() }
@@ -409,13 +459,14 @@ struct ScanFlow: View {
             guard let item else { return }
             Task { @MainActor in
                 if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                    camera.stop()
-                    current = Page(image)
+                    process(image)
                 }
                 picked = nil
             }
         }
-        .alert("Не получилось сохранить PDF", isPresented: $failed) {}
+        .alert("Не получилось сохранить PDF", isPresented: $failed) {
+            Button("ОК") { if current == nil { camera.start() } }
+        }
         .confirmationDialog("Выйти без сохранения?", isPresented: $confirmExit, titleVisibility: .visible) {
             Button("Выйти, черновик оставить") { dismiss() }
             Button("Удалить черновик", role: .destructive) {
@@ -472,7 +523,7 @@ struct ScanFlow: View {
                 if pages.isEmpty {
                     Color.clear.frame(width: 60, height: 44)
                 } else {
-                    Button("PDF (\(pages.count))") { savePDF() }.frame(width: 60)
+                    Button("PDF (\(pages.count))") { Task { await savePDF() } }.frame(width: 60)
                 }
             }
             .padding(.horizontal, 28)
@@ -480,33 +531,54 @@ struct ScanFlow: View {
         }
     }
 
-    func keep() -> Bool {
-        guard let page = current else { return true }
-        let ok: Bool = autoreleasepool {
-            try? FileManager.default.createDirectory(at: draftDir, withIntermediateDirectories: true)
-            let url = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
-            guard let data = page.render().jpegData(compressionQuality: 0.92), (try? data.write(to: url, options: .atomic)) != nil else { return false }
-            pages.append(url)
-            return true
+    func process(_ image: UIImage) {
+        guard !busy, current == nil else { return }
+        busy = true
+        camera.stop()
+        Task { @MainActor in
+            current = await background { Page(image) }
+            busy = false
         }
-        ciContext.clearCaches()
-        if ok { current = nil } else { failed = true }
+    }
+
+    @MainActor
+    func keep() async -> Bool {
+        guard let page = current else { return true }
+        guard !busy else { return false }
+        busy = true
+        defer { busy = false }
+        let url = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
+        let ok = await background { () -> Bool in
+            defer { ciContext.clearCaches() }
+            try? FileManager.default.createDirectory(at: draftDir, withIntermediateDirectories: true)
+            guard let data = page.render().jpegData(compressionQuality: 0.92) else { return false }
+            return (try? data.write(to: url, options: .atomic)) != nil
+        }
+        if ok {
+            pages.append(url)
+            current = nil
+        } else {
+            failed = true
+        }
         return ok
     }
 
-    func savePDF() {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd HH-mm-ss"
-        let destination = docs.appendingPathComponent("Скан \(f.string(from: Date())).pdf")
-        do {
-            let count = try PDFFileBuilder.write(imageURLs: pages, to: destination)
-            guard count == pages.count, count > 0 else { failed = true; return }
-            clearDraft()
-            saved()
-            dismiss()
-        } catch {
+    @MainActor
+    func savePDF() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        let sources = pages
+        let destination = freeURL("Скан \(stamp())")
+        let count = await background { (try? PDFFileBuilder.write(imageURLs: sources, to: destination)) ?? 0 }
+        guard count == sources.count, count > 0 else {
+            try? FileManager.default.removeItem(at: destination)
             failed = true
+            return
         }
+        clearDraft()
+        saved()
+        dismiss()
     }
 }
 
@@ -519,6 +591,7 @@ struct Editor: View {
     let close: () -> Void
     @State private var cropping = true
     @State private var result: UIImage?
+    @State private var version = 0
 
     var body: some View {
         VStack {
@@ -542,6 +615,8 @@ struct Editor: View {
                     .padding(20)
             } else if let result {
                 Image(uiImage: result).resizable().aspectRatio(contentMode: .fit).padding(20)
+            } else {
+                ProgressView()
             }
             Spacer()
             HStack {
@@ -619,7 +694,14 @@ struct Editor: View {
     }
 
     func refresh() {
-        if !cropping { result = page.render() }
+        version += 1
+        result = nil
+        guard !cropping else { return }
+        let wanted = version, snapshot = page
+        Task { @MainActor in
+            let image = await background { snapshot.render() }
+            if wanted == version { result = image }
+        }
     }
 }
 
@@ -633,6 +715,11 @@ struct HomeView: View {
     @State private var imported: [PhotosPickerItem] = []
     @State private var working = false
     @State private var importFailed = false
+    @State private var showMergePicker = false
+    @State private var merging = false
+    @State private var mergeFailed = false
+    @State private var deleting: URL?
+    @State private var fileError: String?
 
     var shown: [URL] { files.filter { query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query) } }
 
@@ -643,16 +730,64 @@ struct HomeView: View {
             }
             .navigationTitle("ScanPro")
             .toolbar {
+                Button {
+                    showMergePicker = true
+                } label: {
+                    Label("Объединить PDF", systemImage: "doc.on.doc")
+                }
+                .disabled(working || merging)
                 PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
                     Label("Из фото", systemImage: "photo.on.rectangle")
                 }
                 .disabled(working)
             }
-            .overlay { if working { ProgressView("Делаю скан…") } }
+            .overlay {
+                if merging {
+                    ProgressView("Объединяю PDF…")
+                } else if working {
+                    ProgressView("Делаю скан…")
+                }
+            }
+            .fileImporter(isPresented: $showMergePicker,
+                          allowedContentTypes: [.pdf],
+                          allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls):
+                    guard urls.count >= 2 else {
+                        mergeFailed = true
+                        return
+                    }
+                    mergePDFs(urls)
+                case .failure:
+                    mergeFailed = true
+                }
+            }
             .onChange(of: imported) { _, items in
                 if !items.isEmpty { importPhotos(items) }
             }
             .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
+            .alert("Не удалось объединить PDF", isPresented: $mergeFailed) {
+                Button("ОК", role: .cancel) {}
+            } message: {
+                Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
+            }
+            .confirmationDialog("Удалить документ?",
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible,
+                                presenting: deleting) { url in
+                Button("Удалить", role: .destructive) {
+                    do { try FileManager.default.removeItem(at: url) }
+                    catch { fileError = "Не удалось удалить файл." }
+                    reload()
+                }
+            } message: { url in
+                Text(url.lastPathComponent)
+            }
+            .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+                Button("ОК", role: .cancel) {}
+            } message: {
+                Text(fileError ?? "")
+            }
             .searchable(text: $query, prompt: "Поиск по названию")
             .safeAreaInset(edge: .bottom) {
                 Button { scanning = true } label: {
@@ -669,6 +804,9 @@ struct HomeView: View {
                 Button("Отмена", role: .cancel) {}
             }
             .onAppear(perform: reload)
+            .onChange(of: opened) { _, value in
+                if value == nil { reload() }
+            }
         }
     }
 
@@ -676,7 +814,7 @@ struct HomeView: View {
         guard !items.isEmpty else { return }
         working = true
         Task { @MainActor in
-            let batchDir = docs.appendingPathComponent("import-\(UUID().uuidString)", isDirectory: true)
+            let batchDir = FileManager.default.temporaryDirectory.appendingPathComponent("import-\(UUID().uuidString)", isDirectory: true)
             var imageURLs: [URL] = []
             var failedCount = 0
             do {
@@ -684,24 +822,20 @@ struct HomeView: View {
                 for (index, item) in items.enumerated() {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let image = UIImage(data: data) {
-                        let page = Page(image)
-                        let rendered = autoreleasepool { page.render() }
                         let target = batchDir.appendingPathComponent(String(format: "%06d.jpg", index))
-                        if let jpeg = rendered.jpegData(compressionQuality: 0.95) {
-                            do {
-                                try jpeg.write(to: target, options: .atomic)
-                                imageURLs.append(target)
-                            } catch { failedCount += 1 }
-                        } else { failedCount += 1 }
+                        let ok = await background { () -> Bool in
+                            guard let jpeg = Page(image).render().jpegData(compressionQuality: 0.95) else { return false }
+                            return (try? jpeg.write(to: target, options: .atomic)) != nil
+                        }
+                        if ok { imageURLs.append(target) } else { failedCount += 1 }
                     } else { failedCount += 1 }
                     ciContext.clearCaches()
-                    if index % 8 == 7 { await Task.yield() }
                 }
 
-                let f = DateFormatter()
-                f.dateFormat = "yyyy-MM-dd HH-mm-ss"
-                let destination = docs.appendingPathComponent("Скан \(f.string(from: Date())).pdf")
-                let written = try PDFFileBuilder.write(imageURLs: imageURLs, to: destination)
+                let destination = freeURL("Скан \(stamp())")
+                let sources = imageURLs
+                let written = try await background { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination) } }
+                    .get()
                 importFailed = written == 0 || failedCount > 0 || written != items.count
                 try? FileManager.default.removeItem(at: batchDir)
                 imported = []
@@ -717,11 +851,29 @@ struct HomeView: View {
         }
     }
 
+    func mergePDFs(_ urls: [URL]) {
+        guard urls.count >= 2, !merging else { return }
+        merging = true
+
+        let destination = freeURL("Объединённый PDF \(stamp())")
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            let success = PDFDocumentStore.merge(urls, to: destination)
+            DispatchQueue.main.async {
+                merging = false
+                if success {
+                    reload()
+                    opened = destination
+                } else {
+                    mergeFailed = true
+                }
+            }
+        }
+    }
+
     func row(_ url: URL) -> some View {
         HStack(spacing: 12) {
-            if let thumb = PDFDocument(url: url)?.page(at: 0)?.thumbnail(of: CGSize(width: 120, height: 160), for: .mediaBox) {
-                Image(uiImage: thumb).resizable().aspectRatio(contentMode: .fit).frame(width: 60, height: 80)
-            }
+            Thumbnail(url: url)
             Text(url.deletingPathExtension().lastPathComponent)
             Spacer()
             Menu {
@@ -731,10 +883,7 @@ struct HomeView: View {
                     name = url.deletingPathExtension().lastPathComponent
                     renaming = url
                 } label: { Label("Переименовать", systemImage: "pencil") }
-                Button(role: .destructive) {
-                    try? FileManager.default.removeItem(at: url)
-                    reload()
-                } label: { Label("Удалить", systemImage: "trash") }
+                Button(role: .destructive) { deleting = url } label: { Label("Удалить", systemImage: "trash") }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
             }
@@ -744,16 +893,58 @@ struct HomeView: View {
     }
 
     func rename() {
-        let clean = name.replacingOccurrences(of: "/", with: "-")
-        if let url = renaming, !clean.isEmpty {
-            try? FileManager.default.moveItem(at: url, to: docs.appendingPathComponent(clean + ".pdf"))
+        let clean = name.replacingOccurrences(of: "/", with: "-").trimmingCharacters(in: .whitespacesAndNewlines)
+        defer { reload() }
+        guard let url = renaming, !clean.isEmpty, clean != url.deletingPathExtension().lastPathComponent else { return }
+        guard !clean.hasPrefix(".") else {
+            fileError = "Название не может начинаться с точки."
+            return
         }
-        reload()
+        do {
+            try FileManager.default.moveItem(at: url, to: docs.appendingPathComponent(clean + ".pdf"))
+        } catch {
+            fileError = "Не получилось переименовать. Возможно, такое название уже занято."
+        }
     }
 
     func reload() {
-        let all = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: nil)) ?? []
-        files = all.filter { $0.pathExtension == "pdf" }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let all = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.contentModificationDateKey],
+                                                               options: .skipsHiddenFiles)) ?? []
+        files = all.filter { $0.pathExtension.lowercased() == "pdf" }
+            .sorted { fileDate($0, .contentModificationDateKey) > fileDate($1, .contentModificationDateKey) }
+    }
+}
+
+let thumbnails = NSCache<NSString, UIImage>()
+
+struct Thumbnail: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    var key: String { "\(url.path)|\(fileDate(url, .contentModificationDateKey).timeIntervalSince1970)" }
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+            } else {
+                Image(systemName: "doc").foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 60, height: 80)
+        .task(id: key) {
+            let cacheKey = key as NSString
+            if let cached = thumbnails.object(forKey: cacheKey) {
+                image = cached
+                return
+            }
+            let source = url
+            let made = await background {
+                PDFDocument(url: source)?.page(at: 0)?.thumbnail(of: CGSize(width: 180, height: 240), for: .mediaBox)
+            }
+            if let made { thumbnails.setObject(made, forKey: cacheKey) }
+            image = made
+        }
     }
 }
 
@@ -783,8 +974,47 @@ enum PDFDocumentStore {
 
     static func exportPage(_ page: PDFPage, to destination: URL) -> Bool {
         let singlePage = PDFDocument()
-        singlePage.insert(page, at: 0)
+        guard let data = page.dataRepresentation,
+              let source = PDFDocument(data: data),
+              let copy = source.page(at: 0) else { return false }
+        singlePage.insert(copy, at: 0)
         return writeAtomically(singlePage, to: destination)
+    }
+
+    /// Объединяет PDF в указанном порядке, сохраняя векторный текст и качество страниц.
+    static func merge(_ urls: [URL], to destination: URL) -> Bool {
+        guard urls.count >= 2 else { return false }
+        let merged = PDFDocument()
+        var expectedPages = 0
+        var holders: [PDFDocument] = [] // источники страниц живут до записи файла
+
+        for url in urls {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { url.stopAccessingSecurityScopedResource() }
+            }
+
+            guard let source = PDFDocument(url: url), source.pageCount > 0 else {
+                return false
+            }
+            expectedPages += source.pageCount
+
+            for index in 0..<source.pageCount {
+                autoreleasepool {
+                    guard let sourcePage = source.page(at: index),
+                          let data = sourcePage.dataRepresentation,
+                          let onePageDocument = PDFDocument(data: data),
+                          let copiedPage = onePageDocument.page(at: 0) else {
+                        return
+                    }
+                    holders.append(onePageDocument)
+                    merged.insert(copiedPage, at: merged.pageCount)
+                }
+            }
+        }
+
+        guard expectedPages > 0, merged.pageCount == expectedPages else { return false }
+        return withExtendedLifetime(holders) { writeAtomically(merged, to: destination) }
     }
 }
 
@@ -826,6 +1056,10 @@ struct DocumentView: View {
     @State private var picked: [PhotosPickerItem] = []
     @State private var failed = false
     @State private var notice: String?
+    @State private var holders: [PDFDocument] = []
+    @State private var working = false
+    @State private var showPages = false
+    @State private var recognized: RecognizedText?
 
     var body: some View {
         PDFScreen(holder: holder)
@@ -839,31 +1073,51 @@ struct DocumentView: View {
                         Button { duplicate() } label: { Label("Дублировать страницу", systemImage: "plus.square.on.square") }
                         Button { exportCurrentPage() } label: { Label("Сохранить страницу отдельно", systemImage: "doc.badge.arrow.up") }
                     }
-                    Section("Порядок страниц") {
-                        Button { move(-1) } label: { Label("Переместить выше", systemImage: "arrow.up") }
-                        Button { move(1) } label: { Label("Переместить ниже", systemImage: "arrow.down") }
+                    Section("Документ") {
+                        Button { showPages = true } label: { Label("Все страницы и порядок", systemImage: "square.grid.2x2") }
+                        Button { recognize() } label: { Label("Распознать текст", systemImage: "text.viewfinder") }
                     }
                     Section {
                         Button(role: .destructive) { remove() } label: { Label("Удалить страницу", systemImage: "trash") }
                     }
                 } label: { Image(systemName: "slider.horizontal.3") }
-                PhotosPicker(selection: $picked, matching: .images) { Image(systemName: "plus") }
+                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .images) { Image(systemName: "plus") }
             }
+            .disabled(working)
+            .overlay { if working { ProgressView("Обрабатываю…") } }
+            .sheet(isPresented: $showPages) {
+                if let document = holder.view.document {
+                    PageOrganizer(document: document, apply: reorder)
+                }
+            }
+            .sheet(item: $recognized) { TextSheet(text: $0.value) }
             .onAppear {
+                guard holder.view.document == nil else { return }
                 holder.view.document = PDFDocument(url: url)
                 holder.view.setNeedsLayout()
             }
             .onChange(of: picked) { _, items in
                 if items.isEmpty { return }
+                working = true
                 Task { @MainActor in
+                    var missed = 0
                     for item in items {
-                        if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data),
-                           let doc = holder.view.document, let page = PDFPage(image: Page(image).render()) {
-                            doc.insert(page, at: doc.pageCount)
+                        guard let data = try? await item.loadTransferable(type: Data.self),
+                              let image = UIImage(data: data),
+                              let pdf = await background({ PDFFileBuilder.pageData(Page(image).render()) }),
+                              let source = PDFDocument(data: pdf),
+                              let page = source.page(at: 0),
+                              let doc = holder.view.document else {
+                            missed += 1
+                            continue
                         }
+                        holders.append(source)
+                        doc.insert(page, at: doc.pageCount)
                     }
                     picked = []
                     save()
+                    working = false
+                    if missed > 0 { notice = "Не удалось добавить фото: \(missed)" }
                 }
             }
             .alert("Не получилось сохранить изменения", isPresented: $failed) {}
@@ -884,41 +1138,66 @@ struct DocumentView: View {
         holder.view.fit()
     }
 
-    func move(_ step: Int) {
-        guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
-        let i = doc.index(for: page)
-        let j = i + step
-        if j < 0 || j >= doc.pageCount { return }
-        doc.exchangePage(at: i, withPageAt: j)
+    func reorder(_ pages: [PDFPage]) {
+        guard let doc = holder.view.document, !pages.isEmpty else { return }
+        while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
+        for page in pages { doc.insert(page, at: doc.pageCount) }
         save()
-        if let p = doc.page(at: j) { holder.view.go(to: p) }
+        if let first = doc.page(at: 0) { holder.view.go(to: first) }
+    }
+
+    func recognize() {
+        guard let doc = holder.view.document else { return }
+        // картинки страниц готовим здесь, распознаём в фоне по одной
+        let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
+        working = true
+        Task { @MainActor in
+            var parts: [String] = []
+            var errors = 0
+            for page in pages {
+                let image = page.thumbnail(of: CGSize(width: 2000, height: 2800), for: .mediaBox)
+                if let text = await background({ readText(image) }) {
+                    if !text.isEmpty { parts.append(text) }
+                } else {
+                    errors += 1
+                }
+            }
+            working = false
+            if !parts.isEmpty {
+                var result = parts.joined(separator: "\n\n")
+                if errors > 0 { result = "⚠️ Не распознано страниц: \(errors)\n\n" + result }
+                recognized = RecognizedText(value: result)
+            } else {
+                notice = errors > 0 ? "Не получилось распознать текст." : "Текст на страницах не найден."
+            }
+        }
     }
 
     func duplicate() {
-    guard let doc = holder.view.document,
-          let page = holder.view.currentPage,
-          let data = page.dataRepresentation,
-          let copyDocument = PDFDocument(data: data),
-          let copy = copyDocument.page(at: 0) else {
-        return
+        guard let doc = holder.view.document,
+              let page = holder.view.currentPage,
+              let data = page.dataRepresentation,
+              let copyDocument = PDFDocument(data: data),
+              let copy = copyDocument.page(at: 0) else {
+            return
+        }
+
+        let index = doc.index(for: page)
+        holders.append(copyDocument)
+        doc.insert(copy, at: index + 1)
+        save()
+
+        if let inserted = doc.page(at: index + 1) {
+            holder.view.go(to: inserted)
+        }
     }
-
-    let index = doc.index(for: page)
-    doc.insert(copy, at: index + 1)
-
-    save()
-
-    if let inserted = doc.page(at: index + 1) {
-        holder.view.go(to: inserted)
-    }
-}
 
     func exportCurrentPage() {
         guard let doc = holder.view.document,
               let page = holder.view.currentPage else { return }
         let index = doc.index(for: page) + 1
         let base = url.deletingPathExtension().lastPathComponent
-        let destination = docs.appendingPathComponent("\(base) — страница \(index).pdf")
+        let destination = freeURL("\(base) — страница \(index)")
         guard PDFDocumentStore.exportPage(page, to: destination) else {
             failed = true
             return
@@ -945,6 +1224,101 @@ struct DocumentView: View {
         guard let document = holder.view.document else { return }
         if !PDFDocumentStore.writeAtomically(document, to: url) {
             failed = true
+        }
+    }
+}
+
+/// nil — ошибка распознавания, пустая строка — текста нет.
+func readText(_ image: UIImage) -> String? {
+    guard let cgImage = image.cgImage else { return nil }
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    request.recognitionLanguages = ["ru-RU", "en-US"]
+    request.usesLanguageCorrection = true
+    do {
+        try VNImageRequestHandler(cgImage: cgImage).perform([request])
+    } catch {
+        return nil
+    }
+    return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+}
+
+struct RecognizedText: Identifiable {
+    let id = UUID()
+    let value: String
+}
+
+struct TextSheet: View {
+    let text: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Text(text)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+            }
+            .navigationTitle("Текст")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Закрыть") { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button { UIPasteboard.general.string = text } label: { Image(systemName: "doc.on.doc") }
+                }
+                ToolbarItem(placement: .primaryAction) { ShareLink(item: text) }
+            }
+        }
+    }
+}
+
+struct PageItem: Identifiable {
+    let id = UUID()
+    let page: PDFPage
+    let image: UIImage
+}
+
+/// Перетаскивание страниц за ручку справа. Изменения применяются по кнопке «Готово».
+struct PageOrganizer: View {
+    let document: PDFDocument
+    let apply: ([PDFPage]) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var items: [PageItem] = []
+    @State private var changed = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(items) { item in
+                    HStack {
+                        Image(uiImage: item.image).resizable().aspectRatio(contentMode: .fit).frame(width: 60, height: 80)
+                        Text("Стр. \(document.index(for: item.page) + 1)")
+                    }
+                }
+                .onMove { from, to in
+                    items.move(fromOffsets: from, toOffset: to)
+                    changed = true
+                }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Порядок страниц")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") {
+                        if changed { apply(items.map { $0.page }) }
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                guard items.isEmpty else { return }
+                items = (0..<document.pageCount).compactMap { document.page(at: $0) }.map {
+                    PageItem(page: $0, image: $0.thumbnail(of: CGSize(width: 120, height: 160), for: .mediaBox))
+                }
+            }
         }
     }
 }

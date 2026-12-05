@@ -1671,7 +1671,7 @@ struct HomeView: View {
 
     private var homeStage3: some View {
         homeStage2
-            .onChange(of: imported, perform: importedChanged)
+            .onChange(of: imported) { _, value in importedChanged(value) }
             .alert(AppLanguage.text("photo.error.title"), isPresented: $importFailed) {}
             .alert(AppLanguage.text("merge.error.title"), isPresented: $mergeFailed) {
                 Button("OK", role: .cancel) {}
@@ -1726,7 +1726,7 @@ struct HomeView: View {
     private var homeContent: some View {
         homeStage6
             .onAppear(perform: reload)
-            .onChange(of: opened, perform: openedChanged)
+            .onChange(of: opened) { _, value in openedChanged(value) }
     }
 
     private func openedChanged(_ value: URL?) {
@@ -2358,7 +2358,7 @@ struct DocumentView: View {
             .onReceive(NotificationCenter.default.publisher(for: .PDFViewPageChanged, object: holder.view)) { _ in
                 currentPageTick &+= 1
             }
-            .onChange(of: picked, perform: addPickedImages)
+            .onChange(of: picked) { _, value in addPickedImages(value) }
             .alert(AppLanguage.text("save.changes.failed"), isPresented: $failed) {}
     }
 

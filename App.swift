@@ -62,6 +62,9 @@ enum AppLanguage {
         "compress.explain": ["Сильное сжатие уменьшает разрешение и удаляет выделяемый текст. Без потери качества: оптимизация структуры без пересъёмки страниц и JPEG-сжатия; уменьшение не гарантировано. Оригинал остаётся.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept."],
         "compress.copy": ["Сжатая копия", "Compressed copy", "Copia comprimida", "Copie compressée", "Komprimierte Kopie", "Copia compressa", "Cópia compactada", "压缩副本", "圧縮コピー", "نسخة مضغوطة"],
         "continue": ["Продолжить", "Continue", "Continuar", "Continuer", "Weiter", "Continua", "Continuar", "继续", "続ける", "متابعة"],
+        "crop.shape": ["Форма рамки", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape"],
+        "crop.bend": ["Изгиб", "Curved", "Curved", "Curved", "Curved", "Curved", "Curved", "Curved", "Curved", "Curved"],
+        "crop.rectangle": ["Прямоугольник 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°", "Rectangle 90°"],
         "crop": ["Обрезать", "Crop", "Recortar", "Rogner", "Zuschneiden", "Ritaglia", "Recortar", "裁剪", "切り抜き", "قص"],
         "crop.page": ["Настроить границы", "Adjust borders", "Ajustar bordes", "Ajuster les bords", "Ränder anpassen", "Regola bordi", "Ajustar bordas", "调整边框", "枠を調整", "ضبط الحدود"],
         "curve.book": ["Дуга (книга)", "Curve (book)", "Curva (libro)", "Courbe (livre)", "Bogen (Buch)", "Curva (libro)", "Curva (livro)", "曲线（书本）", "曲線（本）", "منحنى (كتاب)"],
@@ -526,6 +529,7 @@ struct Page {
     var turns = 0
     var zoom: CGFloat = 1
     var curved = UserDefaults.standard.bool(forKey: "book")
+    var rectangularCrop = false
     var sharpen = true
     var highQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
@@ -1607,6 +1611,22 @@ struct Editor: View {
             }
             Spacer()
             if let reviewStrip { reviewStrip }
+            if cropping {
+                Picker(AppLanguage.text("crop.shape"), selection: Binding(
+                    get: { page.rectangularCrop },
+                    set: { rectangular in
+                        page.rectangularCrop = rectangular
+                        page.curved = !rectangular
+                        dragStart = nil
+                        if rectangular { makeRectangle() }
+                    })) {
+                    Text(AppLanguage.text("crop.bend")).tag(false)
+                    Text(AppLanguage.text("crop.rectangle")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .onAppear { if !page.rectangularCrop { page.curved = true } }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     if !existing { tool(AppLanguage.text("retake"), "camera", retake) }
@@ -1667,7 +1687,9 @@ struct Editor: View {
                         .position(x: page.edge(e, 0.5).x * geo.size.width, y: page.edge(e, 0.5).y * geo.size.height)
                         .gesture(DragGesture(coordinateSpace: .named("crop"))
                             .onChanged { v in
-                                if page.curved {
+                                if page.rectangularCrop {
+                                    moveRectangleEdge(e, to: v.location, in: geo.size)
+                                } else if page.curved {
                                     bendEdge(e, to: v.location, in: geo.size)
                                 } else {
                                     moveEdge(e, by: v.translation, in: geo.size)
@@ -1681,13 +1703,56 @@ struct Editor: View {
                         .frame(width: 34, height: 34)
                         .position(x: page.quad[i].x * geo.size.width, y: page.quad[i].y * geo.size.height)
                         .gesture(DragGesture(coordinateSpace: .named("crop")).onChanged { v in
-                            page.quad[i] = CGPoint(x: min(1, max(0, v.location.x / geo.size.width)),
-                                                   y: min(1, max(0, v.location.y / geo.size.height)))
+                            if page.rectangularCrop {
+                                moveRectangleCorner(i, to: v.location, in: geo.size)
+                            } else {
+                                page.quad[i] = CGPoint(x: min(1, max(0, v.location.x / geo.size.width)),
+                                                       y: min(1, max(0, v.location.y / geo.size.height)))
+                            }
                         })
                 }
             }
             .coordinateSpace(name: "crop")
         }
+    }
+
+    private func setRectangle(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
+        page.quad = [CGPoint(x: left, y: top), CGPoint(x: right, y: top),
+                     CGPoint(x: right, y: bottom), CGPoint(x: left, y: bottom)]
+        page.bends = Array(repeating: .zero, count: 4)
+        page.curved = false
+    }
+
+    private func makeRectangle() {
+        let xs = page.quad.map(\.x), ys = page.quad.map(\.y)
+        let left = min(0.98, max(0, xs.min() ?? 0))
+        let top = min(0.98, max(0, ys.min() ?? 0))
+        setRectangle(left: left, top: top, right: min(1, max(left + 0.02, xs.max() ?? 1)),
+                     bottom: min(1, max(top + 0.02, ys.max() ?? 1)))
+    }
+
+    private func moveRectangleCorner(_ corner: Int, to point: CGPoint, in size: CGSize) {
+        let q = page.quad
+        var left = q[0].x, top = q[0].y, right = q[2].x, bottom = q[2].y
+        let x = point.x / max(1, size.width), y = point.y / max(1, size.height)
+        if corner == 0 || corner == 3 { left = max(0, min(right - 0.02, x)) }
+        else { right = min(1, max(left + 0.02, x)) }
+        if corner < 2 { top = max(0, min(bottom - 0.02, y)) }
+        else { bottom = min(1, max(top + 0.02, y)) }
+        setRectangle(left: left, top: top, right: right, bottom: bottom)
+    }
+
+    private func moveRectangleEdge(_ edge: Int, to point: CGPoint, in size: CGSize) {
+        let q = page.quad
+        var left = q[0].x, top = q[0].y, right = q[2].x, bottom = q[2].y
+        let x = point.x / max(1, size.width), y = point.y / max(1, size.height)
+        switch edge {
+        case 0: top = max(0, min(bottom - 0.02, y))
+        case 1: right = min(1, max(left + 0.02, x))
+        case 2: bottom = min(1, max(top + 0.02, y))
+        default: left = max(0, min(right - 0.02, x))
+        }
+        setRectangle(left: left, top: top, right: right, bottom: bottom)
     }
 
     /// Режим «Книга»: середина стороны тянется дугой, углы стоят на месте.
@@ -3967,10 +4032,12 @@ private struct DraftPageEdit: Codable, Equatable {
     let sharpen: Bool
     let bends: [CGPoint]
     let filter: Int
+    let rectangularCrop: Bool?
     let highQuality: Bool?
     init(_ page: Page) {
         quad = page.quad; turns = page.turns; zoom = Double(page.zoom)
         curved = page.curved; sharpen = page.sharpen; bends = page.bends; filter = page.filter.rawValue
+        rectangularCrop = page.rectangularCrop
         highQuality = page.highQuality
     }
     func apply(to image: UIImage) -> Page? {
@@ -3980,6 +4047,7 @@ private struct DraftPageEdit: Codable, Equatable {
         var page = Page(existing: image)
         page.quad = quad; page.turns = turns; page.zoom = CGFloat(zoom)
         page.curved = curved; page.sharpen = sharpen; page.bends = bends; page.filter = filter
+        page.rectangularCrop = rectangularCrop ?? false
         page.highQuality = highQuality ?? false
         return page
     }
@@ -4071,8 +4139,10 @@ private enum ScanCaptureMode: Int, CaseIterable {
 private struct ScanModeDial: View {
     @Binding var selection: ScanCaptureMode
     let close: () -> Void
-    @GestureState private var translation: CGFloat = 0
-    private var angle: CGFloat { -CGFloat(selection.rawValue - 1) * 35 + translation / 3 }
+    @State private var dragOrigin: CGFloat?
+    @State private var dragMode = 0
+    @State private var dialRotation: CGFloat?
+    private var angle: CGFloat { dialRotation ?? (-CGFloat(selection.rawValue - 1) * 35) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -4118,14 +4188,26 @@ private struct ScanModeDial: View {
                 }
                 .contentShape(Rectangle())
                 .simultaneousGesture(DragGesture(minimumDistance: 12)
-                    .updating($translation) { value, state, _ in state = max(-105, min(105, value.translation.width)) }
-                    .onEnded { value in
-                        let step = Int((value.translation.width / 70).rounded())
-                        let index = min(2, max(0, selection.rawValue - step))
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                            selection = ScanCaptureMode(rawValue: index) ?? .document
+                    .onChanged { value in
+                        let current = atan2(value.location.y - center.y, value.location.x - center.x) * 180 / .pi
+                        if dragOrigin == nil {
+                            dragOrigin = atan2(value.startLocation.y - center.y, value.startLocation.x - center.x) * 180 / .pi
+                            dragMode = selection.rawValue
                         }
-                        UISelectionFeedbackGenerator().selectionChanged()
+                        var delta = current - (dragOrigin ?? current)
+                        if delta > 180 { delta -= 360 }
+                        if delta < -180 { delta += 360 }
+                        let rotation = min(35, max(-35, -CGFloat(dragMode - 1) * 35 + delta))
+                        dialRotation = rotation
+                        let index = min(2, max(0, Int((1 - rotation / 35).rounded())))
+                        if selection.rawValue != index {
+                            selection = ScanCaptureMode(rawValue: index) ?? .document
+                            UISelectionFeedbackGenerator().selectionChanged()
+                        }
+                    }
+                    .onEnded { _ in
+                        dragOrigin = nil
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dialRotation = nil }
                     })
             }
             Text(AppLanguage.text("scan.mode.drag")).font(.caption2).foregroundStyle(.secondary).padding(.bottom, 10)

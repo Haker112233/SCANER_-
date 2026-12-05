@@ -12,52 +12,165 @@ import CoreText
 
 @main
 struct ScannerApp: App {
-    var body: some Scene { WindowGroup { LockGate().preferredColorScheme(.dark).tint(.mint) } }
+    var body: some Scene { WindowGroup { RootView() } }
 }
 
-/// Использует системный язык с поддержкой русского и английского; русский — резервный.
+/// Переводы лежат прямо в коде. По умолчанию русский.
 enum AppLanguage {
     static let supported = ["ru", "en", "es", "fr", "de", "it", "pt", "zh-Hans", "ja", "ar"]
+
     static var current: String {
-        if let selected = UserDefaults.standard.string(forKey: "appLanguage"), selected != "system", supported.contains(selected) {
-            return selected
+        let selected = UserDefaults.standard.string(forKey: "appLanguage") ?? "ru"
+        if selected == "system" {
+            let preferred = Locale.preferredLanguages.first ?? "ru"
+            let code = String(preferred.prefix(2))
+            if code == "zh" { return "zh-Hans" }
+            return supported.contains(code) ? code : "ru"
         }
-        let preferred = Locale.preferredLanguages.first.map { Locale(identifier: $0).languageCode?.identifier }
-        guard let preferred else { return "ru" }
-        if preferred == "zh" { return "zh-Hans" }
-        if supported.contains(preferred) { return preferred }
-        return "ru"
+        return supported.contains(selected) ? selected : "ru"
     }
 
     static func text(_ key: String) -> String {
-        let language = current
-        let bundle = Bundle.main
-        if let path = bundle.path(forResource: language, ofType: "lproj"),
-           let localized = Bundle(path: path)?.localizedString(forKey: key, value: nil, table: nil),
-           localized != key { return localized }
-        return translations[language]?[key] ?? translations["ru"]?[key] ?? key
+        guard let values = translations[key] else { return key }
+        return values[supported.firstIndex(of: current) ?? 0]
     }
 
-    static let translations: [String: [String: String]] = [
-        "ru": ["select.all":"Выбрать всё", "select.none":"Снять всё", "share":"Отправить", "page.organizer":AppLanguage.text("page.order"), "file.order":AppLanguage.text("file.order"), "open":AppLanguage.text("open"), "compress.copy":AppLanguage.text("compress.copy"), "share.action":AppLanguage.text("share.action"), "search.empty":AppLanguage.text("search.empty"), "search.try":AppLanguage.text("search.try"), "search.progress":AppLanguage.text("search.progress"), "working":AppLanguage.text("working"), "merge.progress":"Объединяю PDF…", "scan.saved":"Объединённый PDF сохранён: %@", "no.documents":"Документов пока нет", "delete.error":"Не удалось удалить файл.", "photo.error.title":"Часть фото не получилось обработать", "merge.error.title":"Не удалось объединить PDF", "merge.error.message":"Выберите минимум два PDF-файла. Проверьте, что файлы не повреждены и доступны для чтения.", "delete.selected":"Удалить выбранные файлы (%@)?", "rename.prompt":"Переименовать документ", "name.placeholder":AppLanguage.text("name.placeholder"), "recognize.progress":"Распознаю текст…", "signature.title":"Подпись внизу страницы", "sign.place":"Поставить", "page.order":AppLanguage.text("page.order"), "camera.permission":"Разреши камеру в Настройках айфона", "lock.unlock":AppLanguage.text("lock.unlock"), "add.photos":"Добавить фотографии", "scan.new":"Сканировать новые страницы", "delete.page.confirm":"Удалить страницу?", "delete.pages.confirm":AppLanguage.text("delete.pages"), "keep.one.page":AppLanguage.text("keep.one.page"), "app.name":"PS", "documents":"Документы", "choose":"Выбрать", "done":AppLanguage.text("done"), "lock.on":"Включить замок", "lock.off":"Выключить замок", "merge":AppLanguage.text("merge"), "from.photos":"Из фото", "search":"Название или текст внутри", "read.docs":"Читаю документы…", "scan":AppLanguage.text("scan"), "add":AppLanguage.text("add"), "rotate":AppLanguage.text("rotate"), "duplicate":AppLanguage.text("duplicate"), "move":"Переместить", "delete":AppLanguage.text("delete"), "split":"Разделить", "export":"Экспорт", "recognize":"Распознать", "signature":"Подпись", "page":"Страница", "page.of":"Стр. %@ из %@", "rename":AppLanguage.text("rename"), "save":"Сохранить", "cancel":AppLanguage.text("cancel"), "settings":"Настройки", "language":"Язык приложения", "system.language":"Как в iPhone", "home":"Домой", "find":"Найти в документе", "no.results":"Ничего не найдено", "close":"Закрыть", "language.note":"По умолчанию используется русский. Можно выбрать один из 10 языков."]
-        "en": ["select.all":"Select all", "select.none":"Deselect all", "share":"Share", "page.organizer":"Reorder pages", "file.order":"File order", "open":"Open", "compress.copy":"Compressed copy", "share.action":"Share", "search.empty":"Enter a word or phrase.", "search.try":"Try a different query.", "search.progress":"Searching…", "working":"Working…", "merge.progress":"Merging PDFs…", "scan.saved":"Merged PDF saved: %@", "no.documents":"No documents yet", "delete.error":"Could not delete the file.", "photo.error.title":"Some photos could not be processed", "merge.error.title":"Could not merge PDFs", "merge.error.message":"Select at least two PDFs. Make sure the files are readable and not damaged.", "delete.selected":"Delete selected files (%@)?", "rename.prompt":"Rename document", "name.placeholder":"Name", "recognize.progress":"Recognizing text…", "signature.title":"Signature at bottom of page", "sign.place":"Place", "page.order":"Reorder pages", "camera.permission":"Allow camera access in iPhone Settings", "lock.unlock":"Unlock", "add.photos":"Add photos", "scan.new":"Scan new pages", "delete.page.confirm":"Delete page?", "delete.pages.confirm":"Delete selected pages?", "keep.one.page":"You can’t delete every page. Keep at least one page.", "app.name":"PS", "documents":"Documents", "choose":"Select", "done":"Done", "lock.on":"Turn on lock", "lock.off":"Turn off lock", "merge":"Merge PDFs", "from.photos":"From Photos", "search":"Name or text inside", "read.docs":"Reading documents…", "scan":"Scan", "add":"Add", "rotate":"Rotate", "duplicate":"Duplicate", "move":"Reorder", "delete":"Delete", "split":"Split", "export":"Export", "recognize":"Recognize", "signature":"Sign", "page":"Page", "page.of":"Page %@ of %@", "rename":"Rename", "save":"Save", "cancel":"Cancel", "settings":"Settings", "language":"App language", "system.language":"Use iPhone language", "home":"Home", "find":"Search in PDF", "no.results":"No results", "close":"Close", "language.note":"Russian is the default. Choose from 10 available languages."]
-        "es": ["select.all":"Seleccionar todo", "select.none":"Deseleccionar todo", "share":"Compartir", "page.organizer":"Reordenar páginas", "file.order":"Orden de archivos", "open":"Abrir", "compress.copy":"Copia comprimida", "share.action":"Compartir", "search.empty":"Escribe una palabra o frase.", "search.try":"Prueba otra búsqueda.", "search.progress":"Buscando…", "working":"Procesando…", "merge.progress":"Uniendo PDF…", "no.documents":"Aún no hay documentos", "delete.error":"No se pudo eliminar el archivo.", "photo.error.title":"No se pudieron procesar algunas fotos", "merge.error.title":"No se pudieron unir los PDF", "merge.error.message":"Selecciona al menos dos PDF y comprueba que se puedan leer.", "delete.selected":"¿Eliminar los archivos seleccionados (%@)?", "rename.prompt":"Renombrar documento", "name.placeholder":"Nombre", "recognize.progress":"Reconociendo texto…", "signature.title":"Firma al pie de la página", "sign.place":"Colocar", "page.order":"Ordenar páginas", "camera.permission":"Permite la cámara en Ajustes del iPhone", "lock.unlock":"Desbloquear", "add.photos":"Añadir fotos", "scan.new":"Escanear páginas", "delete.page.confirm":"¿Eliminar página?", "delete.pages.confirm":"¿Eliminar páginas seleccionadas?", "keep.one.page":"No puedes eliminar todas las páginas. Conserva al menos una.", "app.name":"PS", "documents":"Documentos", "choose":"Seleccionar", "done":"Listo", "lock.on":"Activar bloqueo", "lock.off":"Desactivar bloqueo", "merge":"Unir PDF", "from.photos":"Desde Fotos", "search":"Nombre o texto", "read.docs":"Leyendo documentos…", "scan":"Escanear", "add":"Añadir", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Eliminar", "split":"Dividir", "export":"Exportar", "recognize":"Reconocer", "signature":"Firmar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renombrar", "save":"Guardar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma de la app", "system.language":"Usar idioma del iPhone", "home":"Inicio", "find":"Buscar en PDF", "no.results":"Sin resultados", "close":"Cerrar", "language.note":"El ruso es el idioma predeterminado. Hay 10 idiomas disponibles."]
-        "fr": ["select.all":"Tout sélectionner", "select.none":"Tout désélectionner", "share":"Partager", "page.organizer":"Réorganiser les pages", "file.order":"Ordre des fichiers", "open":"Ouvrir", "compress.copy":"Copie compressée", "share.action":"Partager", "search.empty":"Saisissez un mot ou une phrase.", "search.try":"Essayez une autre recherche.", "search.progress":"Recherche…", "working":"Traitement…", "merge.progress":"Fusion des PDF…", "no.documents":"Aucun document pour le moment", "delete.error":"Impossible de supprimer le fichier.", "photo.error.title":"Certaines photos n’ont pas pu être traitées", "merge.error.title":"Impossible de fusionner les PDF", "merge.error.message":"Sélectionnez au moins deux PDF lisibles.", "delete.selected":"Supprimer les fichiers sélectionnés (%@) ?", "rename.prompt":"Renommer le document", "name.placeholder":"Nom", "recognize.progress":"Reconnaissance du texte…", "signature.title":"Signature en bas de page", "sign.place":"Placer", "page.order":"Ordre des pages", "camera.permission":"Autorisez l’appareil photo dans Réglages de l’iPhone", "lock.unlock":"Déverrouiller", "add.photos":"Ajouter des photos", "scan.new":"Scanner des pages", "delete.page.confirm":"Supprimer la page ?", "delete.pages.confirm":"Supprimer les pages sélectionnées ?", "keep.one.page":"Impossible de supprimer toutes les pages. Gardez-en au moins une.", "app.name":"PS", "documents":"Documents", "choose":"Sélectionner", "done":"Terminé", "lock.on":"Activer le verrouillage", "lock.off":"Désactiver le verrouillage", "merge":"Fusionner les PDF", "from.photos":"Depuis Photos", "search":"Nom ou texte", "read.docs":"Lecture des documents…", "scan":"Scanner", "add":"Ajouter", "rotate":"Pivoter", "duplicate":"Dupliquer", "move":"Réorganiser", "delete":"Supprimer", "split":"Diviser", "export":"Exporter", "recognize":"Reconnaître", "signature":"Signer", "page":"Page", "page.of":"Page %@ sur %@", "rename":"Renommer", "save":"Enregistrer", "cancel":"Annuler", "settings":"Réglages", "language":"Langue de l’app", "system.language":"Langue de l’iPhone", "home":"Accueil", "find":"Rechercher dans le PDF", "no.results":"Aucun résultat", "close":"Fermer", "language.note":"Le russe est la langue par défaut. Dix langues sont disponibles."]
-        "de": ["select.all":"Alle auswählen", "select.none":"Auswahl aufheben", "share":"Teilen", "page.organizer":"Seiten sortieren", "file.order":"Dateireihenfolge", "open":"Öffnen", "compress.copy":"Komprimierte Kopie", "share.action":"Teilen", "search.empty":"Wort oder Ausdruck eingeben.", "search.try":"Andere Suche versuchen.", "search.progress":"Suche…", "working":"Wird verarbeitet…", "merge.progress":"PDFs werden zusammengeführt…", "no.documents":"Noch keine Dokumente", "delete.error":"Datei konnte nicht gelöscht werden.", "photo.error.title":"Einige Fotos konnten nicht verarbeitet werden", "merge.error.title":"PDFs konnten nicht zusammengeführt werden", "merge.error.message":"Wähle mindestens zwei lesbare PDF-Dateien aus.", "delete.selected":"Ausgewählte Dateien (%@) löschen?", "rename.prompt":"Dokument umbenennen", "name.placeholder":"Name", "recognize.progress":"Text wird erkannt…", "signature.title":"Unterschrift am Seitenende", "sign.place":"Platzieren", "page.order":"Seitenreihenfolge", "camera.permission":"Kamerazugriff in den iPhone-Einstellungen erlauben", "lock.unlock":"Entsperren", "add.photos":"Fotos hinzufügen", "scan.new":"Neue Seiten scannen", "delete.page.confirm":"Seite löschen?", "delete.pages.confirm":"Ausgewählte Seiten löschen?", "keep.one.page":"Es muss mindestens eine Seite im Dokument bleiben.", "app.name":"PS", "documents":"Dokumente", "choose":"Auswählen", "done":"Fertig", "lock.on":"Sperre aktivieren", "lock.off":"Sperre deaktivieren", "merge":"PDFs zusammenführen", "from.photos":"Aus Fotos", "search":"Name oder Text", "read.docs":"Dokumente werden gelesen…", "scan":"Scannen", "add":"Hinzufügen", "rotate":"Drehen", "duplicate":"Duplizieren", "move":"Neu ordnen", "delete":"Löschen", "split":"Teilen", "export":"Exportieren", "recognize":"Erkennen", "signature":"Unterschreiben", "page":"Seite", "page.of":"Seite %@ von %@", "rename":"Umbenennen", "save":"Speichern", "cancel":"Abbrechen", "settings":"Einstellungen", "language":"App-Sprache", "system.language":"iPhone-Sprache verwenden", "home":"Start", "find":"PDF durchsuchen", "no.results":"Keine Ergebnisse", "close":"Schließen", "language.note":"Russisch ist die Standardsprache. Es stehen zehn Sprachen zur Auswahl."],
-        "it": ["select.all":"Seleziona tutto", "select.none":"Deseleziona tutto", "share":"Condividi", "page.organizer":"Riordina pagine", "file.order":"Ordine file", "open":"Apri", "compress.copy":"Copia compressa", "share.action":"Condividi", "search.empty":"Inserisci una parola o una frase.", "search.try":"Prova un’altra ricerca.", "search.progress":"Ricerca…", "working":"Elaborazione…", "merge.progress":"Unione PDF…", "no.documents":"Nessun documento", "delete.error":"Impossibile eliminare il file.", "photo.error.title":"Impossibile elaborare alcune foto", "merge.error.title":"Impossibile unire i PDF", "merge.error.message":"Seleziona almeno due PDF leggibili.", "delete.selected":"Eliminare i file selezionati (%@)?", "rename.prompt":"Rinomina documento", "name.placeholder":"Nome", "recognize.progress":"Riconoscimento testo…", "signature.title":"Firma in fondo alla pagina", "sign.place":"Posiziona", "page.order":"Ordine pagine", "camera.permission":"Consenti l’accesso alla fotocamera nelle Impostazioni iPhone", "lock.unlock":"Sblocca", "add.photos":"Aggiungi foto", "scan.new":"Scansiona nuove pagine", "delete.page.confirm":"Eliminare la pagina?", "delete.pages.confirm":"Eliminare le pagine selezionate?", "keep.one.page":"Deve rimanere almeno una pagina nel documento.", "app.name":"PS", "documents":"Documenti", "choose":"Seleziona", "done":"Fine", "lock.on":"Attiva blocco", "lock.off":"Disattiva blocco", "merge":"Unisci PDF", "from.photos":"Da Foto", "search":"Nome o testo", "read.docs":"Lettura documenti…", "scan":"Scansiona", "add":"Aggiungi", "rotate":"Ruota", "duplicate":"Duplica", "move":"Riordina", "delete":"Elimina", "split":"Dividi", "export":"Esporta", "recognize":"Riconosci", "signature":"Firma", "page":"Pagina", "page.of":"Pagina %@ di %@", "rename":"Rinomina", "save":"Salva", "cancel":"Annulla", "settings":"Impostazioni", "language":"Lingua dell’app", "system.language":"Lingua di iPhone", "home":"Home", "find":"Cerca nel PDF", "no.results":"Nessun risultato", "close":"Chiudi", "language.note":"Il russo è la lingua predefinita. Sono disponibili dieci lingue."],
-        "pt": ["select.all":"Selecionar tudo", "select.none":"Desmarcar tudo", "share":"Partilhar", "page.organizer":"Reordenar páginas", "file.order":"Ordem dos ficheiros", "open":"Abrir", "compress.copy":"Cópia comprimida", "share.action":"Partilhar", "search.empty":"Introduza uma palavra ou frase.", "search.try":"Experimente outra pesquisa.", "search.progress":"A pesquisar…", "working":"A processar…", "merge.progress":"A combinar PDFs…", "no.documents":"Ainda não há documentos", "delete.error":"Não foi possível apagar o ficheiro.", "photo.error.title":"Não foi possível processar algumas fotos", "merge.error.title":"Não foi possível combinar os PDFs", "merge.error.message":"Selecione pelo menos dois PDFs legíveis.", "delete.selected":"Apagar ficheiros selecionados (%@)?", "rename.prompt":"Renomear documento", "name.placeholder":"Nome", "recognize.progress":"A reconhecer texto…", "signature.title":"Assinatura no fundo da página", "sign.place":"Colocar", "page.order":"Ordem das páginas", "camera.permission":"Permita o acesso à câmara nas Definições do iPhone", "lock.unlock":"Desbloquear", "add.photos":"Adicionar fotos", "scan.new":"Digitalizar páginas", "delete.page.confirm":"Apagar página?", "delete.pages.confirm":"Apagar páginas selecionadas?", "keep.one.page":"Tem de permanecer pelo menos uma página no documento.", "app.name":"PS", "documents":"Documentos", "choose":"Selecionar", "done":"Concluído", "lock.on":"Ativar bloqueio", "lock.off":"Desativar bloqueio", "merge":"Combinar PDFs", "from.photos":"Das Fotos", "search":"Nome ou texto", "read.docs":"Lendo documentos…", "scan":"Digitalizar", "add":"Adicionar", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Excluir", "split":"Dividir", "export":"Exportar", "recognize":"Reconhecer", "signature":"Assinar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renomear", "save":"Salvar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma do app", "system.language":"Idioma do iPhone", "home":"Início", "find":"Buscar no PDF", "no.results":"Nenhum resultado", "close":"Fechar", "language.note":"O russo é o idioma padrão. Há dez idiomas disponíveis."],
-        "zh-Hans": ["select.all":"全选", "select.none":"取消全选", "share":"分享", "page.organizer":"调整页面顺序", "file.order":"文件顺序", "open":"打开", "compress.copy":"压缩副本", "share.action":"分享", "search.empty":"输入词语或短语。", "search.try":"请尝试其他搜索内容。", "search.progress":"正在搜索…", "working":"正在处理…", "merge.progress":"正在合并 PDF…", "no.documents":"暂无文稿", "delete.error":"无法删除文件。", "photo.error.title":"部分照片无法处理", "merge.error.title":"无法合并 PDF", "merge.error.message":"请选择至少两个可读取的 PDF 文件。", "delete.selected":"删除已选文件（%@）？", "rename.prompt":"重命名文稿", "name.placeholder":"名称", "recognize.progress":"正在识别文字…", "signature.title":"在页面底部签名", "sign.place":"放置", "page.order":"页面顺序", "camera.permission":"请在 iPhone 设置中允许使用相机", "lock.unlock":"解锁", "add.photos":"添加照片", "scan.new":"扫描新页面", "delete.page.confirm":"删除此页？", "delete.pages.confirm":"删除所选页面？", "keep.one.page":"至少保留一页，不能删除全部页面。", "app.name":"PS", "documents":"文稿", "choose":"选择", "done":"完成", "lock.on":"开启锁定", "lock.off":"关闭锁定", "merge":"合并 PDF", "from.photos":"从照片添加", "search":"名称或内容", "read.docs":"正在读取文稿…", "scan":"扫描", "add":"添加", "rotate":"旋转", "duplicate":"复制", "move":"排序", "delete":"删除", "split":"拆分", "export":"导出", "recognize":"识别文字", "signature":"签名", "page":"页", "page.of":"第 %@ 页，共 %@ 页", "rename":"重命名", "save":"保存", "cancel":"取消", "settings":"设置", "language":"应用语言", "system.language":"使用 iPhone 语言", "home":"主页", "find":"搜索 PDF", "no.results":"没有结果", "close":"关闭", "language.note":"默认语言为俄语。可选择 10 种语言。"],
-        "ja": ["select.all":"すべて選択", "select.none":"選択解除", "share":"共有", "page.organizer":"ページを並べ替え", "file.order":"ファイル順", "open":"開く", "compress.copy":"圧縮コピー", "share.action":"共有", "search.empty":"単語やフレーズを入力してください。", "search.try":"別の語句で検索してください。", "search.progress":"検索中…", "working":"処理中…", "merge.progress":"PDFを結合中…", "no.documents":"書類はまだありません", "delete.error":"ファイルを削除できませんでした。", "photo.error.title":"一部の写真を処理できませんでした", "merge.error.title":"PDFを結合できませんでした", "merge.error.message":"読み込み可能なPDFを2つ以上選択してください。", "delete.selected":"選択したファイル（%@件）を削除しますか？", "rename.prompt":"書類名を変更", "name.placeholder":"名前", "recognize.progress":"文字を認識中…", "signature.title":"ページ下部に署名", "sign.place":"配置", "page.order":"ページ順序", "camera.permission":"iPhoneの設定でカメラを許可してください", "lock.unlock":"ロック解除", "add.photos":"写真を追加", "scan.new":"新しいページをスキャン", "delete.page.confirm":"ページを削除しますか？", "delete.pages.confirm":"選択したページを削除しますか？", "keep.one.page":"すべてのページは削除できません。1ページ以上残してください。", "app.name":"PS", "documents":"書類", "choose":"選択", "done":"完了", "lock.on":"ロックを有効にする", "lock.off":"ロックを無効にする", "merge":"PDFを結合", "from.photos":"写真から追加", "search":"名前または本文", "read.docs":"書類を読み込み中…", "scan":"スキャン", "add":"追加", "rotate":"回転", "duplicate":"複製", "move":"並べ替え", "delete":"削除", "split":"分割", "export":"書き出す", "recognize":"文字認識", "signature":"署名", "page":"ページ", "page.of":"全 %@ ページ中 %@ ページ", "rename":"名前を変更", "save":"保存", "cancel":"キャンセル", "settings":"設定", "language":"アプリの言語", "system.language":"iPhoneの言語を使用", "home":"ホーム", "find":"PDF内を検索", "no.results":"結果がありません", "close":"閉じる", "language.note":"初期設定はロシア語です。10言語から選択できます。"],
-        "ar": ["select.all":"تحديد الكل", "select.none":"إلغاء التحديد", "share":"مشاركة", "page.organizer":"إعادة ترتيب الصفحات", "file.order":"ترتيب الملفات", "open":"فتح", "compress.copy":"نسخة مضغوطة", "share.action":"مشاركة", "search.empty":"أدخل كلمة أو عبارة.", "search.try":"جرّب بحثًا آخر.", "search.progress":"جارٍ البحث…", "working":"جارٍ المعالجة…", "merge.progress":"جارٍ دمج ملفات PDF…", "no.documents":"لا توجد مستندات بعد", "delete.error":"تعذر حذف الملف.", "photo.error.title":"تعذرت معالجة بعض الصور", "merge.error.title":"تعذر دمج ملفات PDF", "merge.error.message":"حدد ملفي PDF قابلين للقراءة على الأقل.", "delete.selected":"حذف الملفات المحددة (%@)؟", "rename.prompt":"إعادة تسمية المستند", "name.placeholder":"الاسم", "recognize.progress":"جارٍ التعرّف على النص…", "signature.title":"التوقيع أسفل الصفحة", "sign.place":"وضع", "page.order":"ترتيب الصفحات", "camera.permission":"اسمح بالوصول إلى الكاميرا من إعدادات iPhone", "lock.unlock":"فتح القفل", "add.photos":"إضافة صور", "scan.new":"مسح صفحات جديدة", "delete.page.confirm":"حذف الصفحة؟", "delete.pages.confirm":"حذف الصفحات المحددة؟", "keep.one.page":"يجب إبقاء صفحة واحدة على الأقل في المستند.", "app.name":"PS", "documents":"المستندات", "choose":"تحديد", "done":"تم", "lock.on":"تشغيل القفل", "lock.off":"إيقاف القفل", "merge":"دمج ملفات PDF", "from.photos":"من الصور", "search":"الاسم أو النص", "read.docs":"جارٍ قراءة المستندات…", "scan":"مسح ضوئي", "add":"إضافة", "rotate":"تدوير", "duplicate":"نسخ", "move":"إعادة ترتيب", "delete":"حذف", "split":"تقسيم", "export":"تصدير", "recognize":"التعرّف على النص", "signature":"توقيع", "page":"صفحة", "page.of":"الصفحة %@ من %@", "rename":"إعادة تسمية", "save":"حفظ", "cancel":"إلغاء", "settings":"الإعدادات", "language":"لغة التطبيق", "system.language":"استخدام لغة iPhone", "home":"الرئيسية", "find":"بحث في PDF", "no.results":"لا توجد نتائج", "close":"إغلاق", "language.note":"الروسية هي اللغة الافتراضية. تتوفر 10 لغات للاختيار."]"app.name":"PS", "documents":"Документы", "choose":"Выбрать", "done":AppLanguage.text("done"), "lock.on":"Включить замок", "lock.off":"Выключить замок", "merge":AppLanguage.text("merge"), "from.photos":"Из фото", "search":"Название или текст внутри", "read.docs":"Читаю документы…", "scan":AppLanguage.text("scan"), "add":AppLanguage.text("add"), "rotate":AppLanguage.text("rotate"), "duplicate":AppLanguage.text("duplicate"), "move":"Переместить", "delete":AppLanguage.text("delete"), "split":"Разделить", "export":"Экспорт", "recognize":"Распознать", "signature":"Подпись", "page":"Страница", "page.of":"Стр. %@ из %@", "rename":AppLanguage.text("rename"), "save":"Сохранить", "cancel":AppLanguage.text("cancel"), "settings":"Настройки", "language":"Язык приложения", "system.language":"Как в iPhone", "home":"Домой", "find":"Найти в документе", "no.results":"Ничего не найдено", "close":"Закрыть"],
-        "en": ["app.name":"PS", "documents":"Documents", "choose":"Select", "done":"Done", "lock.on":"Turn on lock", "lock.off":"Turn off lock", "merge":"Merge PDFs", "from.photos":"From Photos", "search":"Name or text inside", "read.docs":"Reading documents…", "scan":"Scan", "add":"Add", "rotate":"Rotate", "duplicate":"Duplicate", "move":"Reorder", "delete":"Delete", "split":"Split", "export":"Export", "recognize":"Recognize", "signature":"Sign", "page":"Page", "page.of":"Page %@ of %@", "rename":"Rename", "save":"Save", "cancel":"Cancel", "settings":"Settings", "language":"App language", "system.language":"Use iPhone language", "home":"Home", "find":"Search in PDF", "no.results":"No results", "close":"Close"],
-        "es": ["app.name":"PS", "documents":"Documentos", "choose":"Seleccionar", "done":"Listo", "lock.on":"Activar bloqueo", "lock.off":"Desactivar bloqueo", "merge":"Unir PDF", "from.photos":"Desde Fotos", "search":"Nombre o texto", "read.docs":"Leyendo documentos…", "scan":"Escanear", "add":"Añadir", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Eliminar", "split":"Dividir", "export":"Exportar", "recognize":"Reconocer", "signature":"Firmar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renombrar", "save":"Guardar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma de la app", "system.language":"Usar idioma del iPhone", "home":"Inicio", "find":"Buscar en PDF", "no.results":"Sin resultados", "close":"Cerrar"],
-        "fr": ["app.name":"PS", "documents":"Documents", "choose":"Sélectionner", "done":"Terminé", "lock.on":"Activer le verrouillage", "lock.off":"Désactiver le verrouillage", "merge":"Fusionner les PDF", "from.photos":"Depuis Photos", "search":"Nom ou texte", "read.docs":"Lecture des documents…", "scan":"Scanner", "add":"Ajouter", "rotate":"Pivoter", "duplicate":"Dupliquer", "move":"Réorganiser", "delete":"Supprimer", "split":"Diviser", "export":"Exporter", "recognize":"Reconnaître", "signature":"Signer", "page":"Page", "page.of":"Page %@ sur %@", "rename":"Renommer", "save":"Enregistrer", "cancel":"Annuler", "settings":"Réglages", "language":"Langue de l’app", "system.language":"Langue de l’iPhone", "home":"Accueil", "find":"Rechercher dans le PDF", "no.results":"Aucun résultat", "close":"Fermer"],
-        "de": ["app.name":"PS", "documents":"Dokumente", "choose":"Auswählen", "done":"Fertig", "lock.on":"Sperre aktivieren", "lock.off":"Sperre deaktivieren", "merge":"PDFs zusammenführen", "from.photos":"Aus Fotos", "search":"Name oder Text", "read.docs":"Dokumente werden gelesen…", "scan":"Scannen", "add":"Hinzufügen", "rotate":"Drehen", "duplicate":"Duplizieren", "move":"Neu ordnen", "delete":"Löschen", "split":"Teilen", "export":"Exportieren", "recognize":"Erkennen", "signature":"Unterschreiben", "page":"Seite", "page.of":"Seite %@ von %@", "rename":"Umbenennen", "save":"Speichern", "cancel":"Abbrechen", "settings":"Einstellungen", "language":"App-Sprache", "system.language":"iPhone-Sprache verwenden", "home":"Start", "find":"PDF durchsuchen", "no.results":"Keine Ergebnisse", "close":"Schließen"],
-        "it": ["app.name":"PS", "documents":"Documenti", "choose":"Seleziona", "done":"Fine", "lock.on":"Attiva blocco", "lock.off":"Disattiva blocco", "merge":"Unisci PDF", "from.photos":"Da Foto", "search":"Nome o testo", "read.docs":"Lettura documenti…", "scan":"Scansiona", "add":"Aggiungi", "rotate":"Ruota", "duplicate":"Duplica", "move":"Riordina", "delete":"Elimina", "split":"Dividi", "export":"Esporta", "recognize":"Riconosci", "signature":"Firma", "page":"Pagina", "page.of":"Pagina %@ di %@", "rename":"Rinomina", "save":"Salva", "cancel":"Annulla", "settings":"Impostazioni", "language":"Lingua dell’app", "system.language":"Lingua di iPhone", "home":"Home", "find":"Cerca nel PDF", "no.results":"Nessun risultato", "close":"Chiudi"],
-        "pt": ["app.name":"PS", "documents":"Documentos", "choose":"Selecionar", "done":"Concluído", "lock.on":"Ativar bloqueio", "lock.off":"Desativar bloqueio", "merge":"Combinar PDFs", "from.photos":"Das Fotos", "search":"Nome ou texto", "read.docs":"Lendo documentos…", "scan":"Digitalizar", "add":"Adicionar", "rotate":"Girar", "duplicate":"Duplicar", "move":"Reordenar", "delete":"Excluir", "split":"Dividir", "export":"Exportar", "recognize":"Reconhecer", "signature":"Assinar", "page":"Página", "page.of":"Página %@ de %@", "rename":"Renomear", "save":"Salvar", "cancel":"Cancelar", "settings":"Ajustes", "language":"Idioma do app", "system.language":"Idioma do iPhone", "home":"Início", "find":"Buscar no PDF", "no.results":"Nenhum resultado", "close":"Fechar"],
-        "zh-Hans": ["app.name":"PS", "documents":"文稿", "choose":"选择", "done":"完成", "lock.on":"开启锁定", "lock.off":"关闭锁定", "merge":"合并 PDF", "from.photos":"从照片添加", "search":"名称或内容", "read.docs":"正在读取文稿…", "scan":"扫描", "add":"添加", "rotate":"旋转", "duplicate":"复制", "move":"排序", "delete":"删除", "split":"拆分", "export":"导出", "recognize":"识别文字", "signature":"签名", "page":"页", "page.of":"第 %@ 页，共 %@ 页", "rename":"重命名", "save":"保存", "cancel":"取消", "settings":"设置", "language":"应用语言", "system.language":"使用 iPhone 语言", "home":"主页", "find":"搜索 PDF", "no.results":"没有结果", "close":"关闭"],
-        "ja": ["app.name":"PS", "documents":"書類", "choose":"選択", "done":"完了", "lock.on":"ロックを有効にする", "lock.off":"ロックを無効にする", "merge":"PDFを結合", "from.photos":"写真から追加", "search":"名前または本文", "read.docs":"書類を読み込み中…", "scan":"スキャン", "add":"追加", "rotate":"回転", "duplicate":"複製", "move":"並べ替え", "delete":"削除", "split":"分割", "export":"書き出す", "recognize":"文字認識", "signature":"署名", "page":"ページ", "page.of":"全 %@ ページ中 %@ ページ", "rename":"名前を変更", "save":"保存", "cancel":"キャンセル", "settings":"設定", "language":"アプリの言語", "system.language":"iPhoneの言語を使用", "home":"ホーム", "find":"PDF内を検索", "no.results":"結果がありません", "close":"閉じる"],
-        "ar": ["app.name":"PS", "documents":"المستندات", "choose":"تحديد", "done":"تم", "lock.on":"تشغيل القفل", "lock.off":"إيقاف القفل", "merge":"دمج ملفات PDF", "from.photos":"من الصور", "search":"الاسم أو النص", "read.docs":"جارٍ قراءة المستندات…", "scan":"مسح ضوئي", "add":"إضافة", "rotate":"تدوير", "duplicate":"نسخ", "move":"إعادة ترتيب", "delete":"حذف", "split":"تقسيم", "export":"تصدير", "recognize":"التعرّف على النص", "signature":"توقيع", "page":"صفحة", "page.of":"الصفحة %@ من %@", "rename":"إعادة تسمية", "save":"حفظ", "cancel":"إلغاء", "settings":"الإعدادات", "language":"لغة التطبيق", "system.language":"استخدام لغة iPhone", "home":"الرئيسية", "find":"بحث في PDF", "no.results":"لا توجد نتائج", "close":"إغلاق"]
+    static func format(_ key: String, _ arguments: CVarArg...) -> String {
+        String(format: text(key), arguments: arguments)
+    }
+
+    // порядок значений как в supported
+    static let translations: [String: [String]] = [
+        "app.name": ["PS", "PS", "PS", "PS", "PS", "PS", "PS", "PS", "PS", "PS"],
+        "add": ["Добавить", "Add", "Añadir", "Ajouter", "Hinzufügen", "Aggiungi", "Adicionar", "添加", "追加", "إضافة"],
+        "alert.ok": ["ОК", "OK", "OK", "OK", "OK", "OK", "OK", "好", "OK", "حسنًا"],
+        "app.error": ["Внимание", "Notice", "Aviso", "Attention", "Hinweis", "Avviso", "Aviso", "提示", "お知らせ", "تنبيه"],
+        "apply": ["Применить", "Apply", "Aplicar", "Appliquer", "Anwenden", "Applica", "Aplicar", "应用", "適用", "تطبيق"],
+        "black.white": ["Ч/Б", "B&W", "B/N", "N&B", "S/W", "B/N", "P&B", "黑白", "白黒", "أبيض وأسود"],
+        "book": ["Книга", "Book", "Libro", "Livre", "Buch", "Libro", "Livro", "书本", "本", "كتاب"],
+        "camera.mode.auto": ["Авто", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "自动", "自動", "تلقائي"],
+        "camera.mode.manual": ["Вручную", "Manual", "Manual", "Manuel", "Manuell", "Manuale", "Manual", "手动", "手動", "يدوي"],
+        "camera.permission": ["Разреши камеру в Настройках iPhone", "Allow camera access in iPhone Settings", "Permite la cámara en Ajustes", "Autorisez la caméra dans Réglages", "Kamera in den Einstellungen erlauben", "Consenti la fotocamera in Impostazioni", "Permita a câmera nos Ajustes", "请在设置中允许使用相机", "設定でカメラを許可してください", "اسمح بالكاميرا من الإعدادات"],
+        "cancel": ["Отмена", "Cancel", "Cancelar", "Annuler", "Abbrechen", "Annulla", "Cancelar", "取消", "キャンセル", "إلغاء"],
+        "center": ["По центру", "Center", "Centro", "Centre", "Mitte", "Centro", "Centro", "居中", "中央", "الوسط"],
+        "choose": ["Выбрать", "Select", "Elegir", "Choisir", "Auswählen", "Seleziona", "Selecionar", "选择", "選択", "تحديد"],
+        "close": ["Закрыть", "Close", "Cerrar", "Fermer", "Schließen", "Chiudi", "Fechar", "关闭", "閉じる", "إغلاق"],
+        "compress.copy": ["Сжатая копия", "Compressed copy", "Copia comprimida", "Copie compressée", "Komprimierte Kopie", "Copia compressa", "Cópia compactada", "压缩副本", "圧縮コピー", "نسخة مضغوطة"],
+        "continue": ["Продолжить", "Continue", "Continuar", "Continuer", "Weiter", "Continua", "Continuar", "继续", "続ける", "متابعة"],
+        "crop": ["Обрезать", "Crop", "Recortar", "Rogner", "Zuschneiden", "Ritaglia", "Recortar", "裁剪", "切り抜き", "قص"],
+        "crop.page": ["Настроить границы", "Adjust borders", "Ajustar bordes", "Ajuster les bords", "Ränder anpassen", "Regola bordi", "Ajustar bordas", "调整边框", "枠を調整", "ضبط الحدود"],
+        "curve.book": ["Дуга (книга)", "Curve (book)", "Curva (libro)", "Courbe (livre)", "Bogen (Buch)", "Curva (libro)", "Curva (livro)", "曲线（书本）", "曲線（本）", "منحنى (كتاب)"],
+        "delete": ["Удалить", "Delete", "Eliminar", "Supprimer", "Löschen", "Elimina", "Excluir", "删除", "削除", "حذف"],
+        "delete.draft": ["Удалить черновик", "Delete draft", "Eliminar borrador", "Supprimer le brouillon", "Entwurf löschen", "Elimina bozza", "Excluir rascunho", "删除草稿", "下書きを削除", "حذف المسودة"],
+        "delete.error": ["Не удалось удалить файл.", "Could not delete the file.", "No se pudo eliminar el archivo.", "Impossible de supprimer le fichier.", "Datei konnte nicht gelöscht werden.", "Impossibile eliminare il file.", "Não foi possível excluir o arquivo.", "无法删除文件。", "ファイルを削除できません。", "تعذّر حذف الملف."],
+        "delete.pages": ["Удалить выбранные страницы?", "Delete selected pages?", "¿Eliminar las páginas elegidas?", "Supprimer les pages choisies ?", "Ausgewählte Seiten löschen?", "Eliminare le pagine scelte?", "Excluir as páginas selecionadas?", "删除所选页面？", "選択したページを削除しますか？", "حذف الصفحات المحددة؟"],
+        "delete.selected": ["Удалить выбранные файлы (%@)?", "Delete selected files (%@)?", "¿Eliminar archivos (%@)?", "Supprimer les fichiers (%@) ?", "Dateien löschen (%@)?", "Eliminare i file (%@)?", "Excluir arquivos (%@)?", "删除所选文件（%@）？", "選択したファイル（%@）を削除しますか？", "حذف الملفات المحددة (%@)؟"],
+        "document": ["Документ", "Document", "Documento", "Document", "Dokument", "Documento", "Documento", "文档", "書類", "مستند"],
+        "done": ["Готово", "Done", "Listo", "Terminé", "Fertig", "Fine", "Concluído", "完成", "完了", "تم"],
+        "duplicate": ["Дублировать", "Duplicate", "Duplicar", "Dupliquer", "Duplizieren", "Duplica", "Duplicar", "复制", "複製", "تكرار"],
+        "exit.unsaved": ["Выйти без сохранения?", "Leave without saving?", "¿Salir sin guardar?", "Quitter sans enregistrer ?", "Ohne Speichern beenden?", "Uscire senza salvare?", "Sair sem salvar?", "不保存就退出？", "保存せずに終了しますか？", "الخروج دون حفظ؟"],
+        "file.order": ["Порядок файлов", "File order", "Orden de archivos", "Ordre des fichiers", "Reihenfolge der Dateien", "Ordine dei file", "Ordem dos arquivos", "文件顺序", "ファイルの順序", "ترتيب الملفات"],
+        "find": ["Поиск в PDF", "Find in PDF", "Buscar en PDF", "Chercher dans le PDF", "Im PDF suchen", "Cerca nel PDF", "Buscar no PDF", "在 PDF 中查找", "PDF内を検索", "بحث في PDF"],
+        "find.button": ["Найти", "Find", "Buscar", "Chercher", "Suchen", "Cerca", "Buscar", "查找", "検索", "بحث"],
+        "flash": ["Вспышка", "Flash", "Flash", "Flash", "Blitz", "Flash", "Flash", "闪光灯", "フラッシュ", "الفلاش"],
+        "flash.auto": ["Авто", "Auto", "Auto", "Auto", "Auto", "Auto", "Auto", "自动", "自動", "تلقائي"],
+        "flash.off": ["Выключена", "Off", "Apagado", "Désactivé", "Aus", "Spento", "Desligado", "关闭", "オフ", "إيقاف"],
+        "flash.on": ["Включена", "On", "Encendido", "Activé", "Ein", "Acceso", "Ligado", "开启", "オン", "تشغيل"],
+        "from.photos": ["Из фото", "From photos", "Desde fotos", "Depuis les photos", "Aus Fotos", "Dalle foto", "Das fotos", "从照片导入", "写真から", "من الصور"],
+        "gray": ["Серый", "Gray", "Gris", "Gris", "Grau", "Grigio", "Cinza", "灰度", "グレー", "رمادي"],
+        "home": ["Главная", "Home", "Inicio", "Accueil", "Start", "Home", "Início", "主页", "ホーム", "الرئيسية"],
+        "keep.one.page": ["Последнюю страницу удалить нельзя.", "The last page cannot be deleted.", "No se puede eliminar la última página.", "Impossible de supprimer la dernière page.", "Die letzte Seite kann nicht gelöscht werden.", "Non puoi eliminare l’ultima pagina.", "Não é possível excluir a última página.", "无法删除最后一页。", "最後のページは削除できません。", "لا يمكن حذف الصفحة الأخيرة."],
+        "language": ["Язык приложения", "App language", "Idioma", "Langue", "Sprache", "Lingua", "Idioma", "应用语言", "言語", "لغة التطبيق"],
+        "language.note": ["По умолчанию русский. Доступно 10 языков.", "Russian by default. 10 languages available.", "Ruso por defecto. 10 idiomas.", "Russe par défaut. 10 langues.", "Standard ist Russisch. 10 Sprachen.", "Russo predefinito. 10 lingue.", "Russo por padrão. 10 idiomas.", "默认俄语，共 10 种语言。", "初期設定はロシア語。10言語対応。", "الروسية افتراضيًا. 10 لغات."],
+        "leave.draft": ["Выйти, черновик оставить", "Leave and keep draft", "Salir y guardar borrador", "Quitter et garder le brouillon", "Beenden, Entwurf behalten", "Esci e tieni la bozza", "Sair e manter rascunho", "退出并保留草稿", "下書きを残して終了", "الخروج مع إبقاء المسودة"],
+        "left": ["Слева", "Left", "Izquierda", "Gauche", "Links", "Sinistra", "Esquerda", "靠左", "左", "اليسار"],
+        "lock.off": ["Выключить замок", "Turn lock off", "Quitar bloqueo", "Désactiver le verrou", "Sperre aus", "Disattiva blocco", "Desativar bloqueio", "关闭锁定", "ロックをオフ", "إيقاف القفل"],
+        "lock.on": ["Включить замок", "Turn lock on", "Activar bloqueo", "Activer le verrou", "Sperre ein", "Attiva blocco", "Ativar bloqueio", "开启锁定", "ロックをオン", "تشغيل القفل"],
+        "lock.unlock": ["Разблокировать", "Unlock", "Desbloquear", "Déverrouiller", "Entsperren", "Sblocca", "Desbloquear", "解锁", "ロック解除", "فتح القفل"],
+        "merge": ["Объединить PDF", "Merge PDFs", "Unir PDF", "Fusionner des PDF", "PDFs zusammenführen", "Unisci PDF", "Juntar PDFs", "合并 PDF", "PDFを結合", "دمج PDF"],
+        "merge.action": ["Объединить", "Merge", "Unir", "Fusionner", "Zusammenführen", "Unisci", "Juntar", "合并", "結合", "دمج"],
+        "merge.error.message": ["Выберите минимум два исправных PDF.", "Choose at least two valid PDFs.", "Elige al menos dos PDF válidos.", "Choisissez au moins deux PDF valides.", "Mindestens zwei gültige PDFs wählen.", "Scegli almeno due PDF validi.", "Escolha ao menos dois PDFs válidos.", "请至少选择两个有效的 PDF。", "有効なPDFを2つ以上選んでください。", "اختر ملفي PDF صالحين على الأقل."],
+        "merge.error.title": ["Не удалось объединить PDF", "Could not merge PDFs", "No se pudieron unir los PDF", "Échec de la fusion", "Zusammenführen fehlgeschlagen", "Unione non riuscita", "Falha ao juntar", "合并失败", "結合できませんでした", "تعذّر الدمج"],
+        "merge.pick.failed": ["Не удалось выбрать файлы.", "Could not pick the files.", "No se pudieron elegir los archivos.", "Impossible de choisir les fichiers.", "Dateiauswahl fehlgeschlagen.", "Selezione non riuscita.", "Falha ao escolher arquivos.", "无法选择文件。", "ファイルを選択できません。", "تعذّر اختيار الملفات."],
+        "merge.progress": ["Объединяю PDF…", "Merging…", "Uniendo…", "Fusion…", "Wird zusammengeführt…", "Unione…", "Juntando…", "正在合并…", "結合中…", "جارٍ الدمج…"],
+        "mode": ["Режим", "Mode", "Modo", "Mode", "Modus", "Modalità", "Modo", "模式", "モード", "الوضع"],
+        "move": ["Порядок", "Reorder", "Ordenar", "Réorganiser", "Anordnen", "Riordina", "Reordenar", "排序", "並べ替え", "ترتيب"],
+        "name.placeholder": ["Название", "Name", "Nombre", "Nom", "Name", "Nome", "Nome", "名称", "名前", "الاسم"],
+        "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
+        "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
+        "original": ["Оригинал", "Original", "Original", "Original", "Original", "Originale", "Original", "原图", "オリジナル", "الأصل"],
+        "page": ["Страница", "Page", "Página", "Page", "Seite", "Pagina", "Página", "页", "ページ", "صفحة"],
+        "page.count": ["Страница %d", "Page %d", "Página %d", "Page %d", "Seite %d", "Pagina %d", "Página %d", "第 %d 页", "%dページ", "صفحة %d"],
+        "page.hidden": ["Скрыть ленту страниц", "Hide page strip", "Ocultar páginas", "Masquer les pages", "Seitenleiste ausblenden", "Nascondi pagine", "Ocultar páginas", "隐藏页面栏", "ページ一覧を隠す", "إخفاء الصفحات"],
+        "page.number": ["Страница %d", "Page %d", "Página %d", "Page %d", "Seite %d", "Pagina %d", "Página %d", "第 %d 页", "%dページ", "صفحة %d"],
+        "page.of": ["Страница %@ из %@", "Page %@ of %@", "Página %@ de %@", "Page %@ sur %@", "Seite %@ von %@", "Pagina %@ di %@", "Página %@ de %@", "第 %@ 页，共 %@ 页", "%@ / %@ ページ", "صفحة %@ من %@"],
+        "page.order": ["Порядок страниц", "Page order", "Orden de páginas", "Ordre des pages", "Seitenreihenfolge", "Ordine pagine", "Ordem das páginas", "页面顺序", "ページの順序", "ترتيب الصفحات"],
+        "page.shown": ["Показать ленту страниц", "Show page strip", "Mostrar páginas", "Afficher les pages", "Seitenleiste zeigen", "Mostra pagine", "Mostrar páginas", "显示页面栏", "ページ一覧を表示", "إظهار الصفحات"],
+        "photo.error.title": ["Часть фото не обработана", "Some photos failed", "Algunas fotos fallaron", "Certaines photos ont échoué", "Einige Fotos fehlgeschlagen", "Alcune foto non elaborate", "Algumas fotos falharam", "部分照片处理失败", "一部の写真を処理できません", "تعذّرت معالجة بعض الصور"],
+        "read.docs": ["Читаю документы…", "Reading documents…", "Leyendo…", "Lecture…", "Dokumente werden gelesen…", "Lettura…", "Lendo…", "正在读取…", "読み込み中…", "جارٍ القراءة…"],
+        "recognize": ["Распознать текст", "Recognize text", "Reconocer texto", "Reconnaître le texte", "Text erkennen", "Riconosci testo", "Reconhecer texto", "识别文字", "文字認識", "التعرّف على النص"],
+        "remove.curve": ["Убрать изгиб рамки", "Remove curve", "Quitar curva", "Supprimer la courbe", "Bogen entfernen", "Rimuovi curva", "Remover curva", "移除曲线", "曲線を解除", "إزالة الانحناء"],
+        "rename": ["Переименовать", "Rename", "Renombrar", "Renommer", "Umbenennen", "Rinomina", "Renomear", "重命名", "名前を変更", "إعادة تسمية"],
+        "rename.document": ["Переименовать документ", "Rename document", "Renombrar documento", "Renommer le document", "Dokument umbenennen", "Rinomina documento", "Renomear documento", "重命名文档", "書類名を変更", "إعادة تسمية المستند"],
+        "retake": ["Переснять", "Retake", "Repetir", "Reprendre", "Neu aufnehmen", "Rifai", "Refazer", "重拍", "撮り直す", "إعادة التصوير"],
+        "right": ["Справа", "Right", "Derecha", "Droite", "Rechts", "Destra", "Direita", "靠右", "右", "اليمين"],
+        "rotate": ["Повернуть", "Rotate", "Girar", "Pivoter", "Drehen", "Ruota", "Girar", "旋转", "回転", "تدوير"],
+        "save": ["Сохранить", "Save", "Guardar", "Enregistrer", "Speichern", "Salva", "Salvar", "保存", "保存", "حفظ"],
+        "save.changes.failed": ["Не получилось сохранить изменения", "Could not save changes", "No se guardaron los cambios", "Modifications non enregistrées", "Änderungen nicht gespeichert", "Modifiche non salvate", "Alterações não salvas", "无法保存更改", "変更を保存できません", "تعذّر حفظ التغييرات"],
+        "save.failed": ["Не получилось сохранить PDF", "Could not save PDF", "No se pudo guardar el PDF", "Échec de l’enregistrement", "PDF nicht gespeichert", "PDF non salvato", "Falha ao salvar PDF", "无法保存 PDF", "PDFを保存できません", "تعذّر حفظ PDF"],
+        "save.pdf": ["Сохранить PDF", "Save PDF", "Guardar PDF", "Enregistrer PDF", "PDF speichern", "Salva PDF", "Salvar PDF", "保存 PDF", "PDFを保存", "حفظ PDF"],
+        "scan": ["Скан", "Scan", "Escanear", "Scanner", "Scannen", "Scansiona", "Digitalizar", "扫描", "スキャン", "مسح"],
+        "search": ["Название или текст", "Name or text", "Nombre o texto", "Nom ou texte", "Name oder Text", "Nome o testo", "Nome ou texto", "名称或文字", "名前または本文", "الاسم أو النص"],
+        "search.empty": ["Введите слово для поиска", "Enter a word to search", "Escribe una palabra", "Saisissez un mot", "Suchwort eingeben", "Scrivi una parola", "Digite uma palavra", "输入要查找的词", "検索語を入力", "اكتب كلمة للبحث"],
+        "search.progress": ["Ищу…", "Searching…", "Buscando…", "Recherche…", "Suche…", "Ricerca…", "Buscando…", "正在查找…", "検索中…", "جارٍ البحث…"],
+        "search.try": ["Попробуйте другое слово", "Try another word", "Prueba otra palabra", "Essayez un autre mot", "Anderes Wort versuchen", "Prova un’altra parola", "Tente outra palavra", "换个词试试", "別の語で試してください", "جرّب كلمة أخرى"],
+        "select.all": ["Выбрать всё", "Select all", "Seleccionar todo", "Tout choisir", "Alle auswählen", "Seleziona tutto", "Selecionar tudo", "全选", "すべて選択", "تحديد الكل"],
+        "select.none": ["Снять всё", "Deselect all", "Quitar selección", "Tout désélectionner", "Auswahl aufheben", "Deseleziona", "Limpar seleção", "取消全选", "選択解除", "إلغاء التحديد"],
+        "selected.count": ["Выбрано: %d", "Selected: %d", "Elegidas: %d", "Sélection : %d", "Ausgewählt: %d", "Selezionate: %d", "Selecionadas: %d", "已选：%d", "選択：%d", "المحدد: %d"],
+        "selected.pages.message": ["Будет удалено страниц: %d", "Pages to delete: %d", "Páginas a eliminar: %d", "Pages à supprimer : %d", "Zu löschende Seiten: %d", "Pagine da eliminare: %d", "Páginas a excluir: %d", "将删除页数：%d", "削除するページ数：%d", "صفحات للحذف: %d"],
+        "settings": ["Настройки", "Settings", "Ajustes", "Réglages", "Einstellungen", "Impostazioni", "Ajustes", "设置", "設定", "الإعدادات"],
+        "share": ["Отправить", "Share", "Enviar", "Envoyer", "Teilen", "Condividi", "Enviar", "分享", "共有", "مشاركة"],
+        "share.action": ["Поделиться", "Share", "Compartir", "Partager", "Teilen", "Condividi", "Compartilhar", "分享", "共有", "مشاركة"],
+        "sides": ["Стороны", "Sides", "Lados", "Côtés", "Seiten", "Lati", "Lados", "边线", "辺", "الأضلاع"],
+        "signature": ["Подписать", "Sign", "Firmar", "Signer", "Unterschreiben", "Firma", "Assinar", "签名", "署名", "توقيع"],
+        "signature.clear": ["Стереть", "Clear", "Borrar", "Effacer", "Löschen", "Cancella", "Limpar", "清除", "消去", "مسح"],
+        "signature.place": ["Поставить", "Place", "Colocar", "Placer", "Einfügen", "Inserisci", "Inserir", "放置", "配置", "وضع"],
+        "signature.position": ["Где поставить", "Position", "Posición", "Position", "Position", "Posizione", "Posição", "位置", "位置", "الموضع"],
+        "signature.title": ["Подпись внизу страницы", "Signature at page bottom", "Firma al pie", "Signature en bas de page", "Unterschrift unten", "Firma in basso", "Assinatura no rodapé", "页面底部签名", "ページ下部に署名", "توقيع أسفل الصفحة"],
+        "split": ["Страницу отдельно", "Extract page", "Extraer página", "Extraire la page", "Seite extrahieren", "Estrai pagina", "Extrair página", "提取页面", "ページを抽出", "استخراج الصفحة"],
+        "export": ["Экспорт", "Export", "Exportar", "Exporter", "Exportieren", "Esporta", "Exportar", "导出", "書き出し", "تصدير"],
+        "straight": ["Прямые", "Straight", "Rectos", "Droits", "Gerade", "Dritti", "Retos", "直线", "直線", "مستقيمة"],
+        "system.language": ["Язык iPhone", "iPhone language", "Idioma del iPhone", "Langue de l’iPhone", "iPhone-Sprache", "Lingua di iPhone", "Idioma do iPhone", "iPhone 语言", "iPhoneの言語", "لغة iPhone"],
+        "text.layer": ["Выделяемый текст в PDF (медленнее)", "Selectable text in PDF (slower)", "Texto seleccionable (más lento)", "Texte sélectionnable (plus lent)", "Markierbarer Text (langsamer)", "Testo selezionabile (più lento)", "Texto selecionável (mais lento)", "PDF 可选文字（较慢）", "選択可能な文字（低速）", "نص قابل للتحديد (أبطأ)"],
+        "working": ["Обрабатываю…", "Processing…", "Procesando…", "Traitement…", "Wird verarbeitet…", "Elaborazione…", "Processando…", "处理中…", "処理中…", "جارٍ المعالجة…"],
+        "zoom": ["Зум", "Zoom", "Zoom", "Zoom", "Zoom", "Zoom", "Zoom", "变焦", "ズーム", "تكبير"],
+        "f.scan": ["Скан", "Scan", "Escaneo", "Scan", "Scan", "Scansione", "Digitalização", "扫描", "スキャン", "مسح"],
+        "f.merged": ["Объединённый PDF", "Merged PDF", "PDF unido", "PDF fusionné", "Zusammengeführt", "PDF unito", "PDF unido", "合并的 PDF", "結合PDF", "PDF مدمج"],
+        "f.compressed": ["сжатый", "compressed", "comprimido", "compressé", "komprimiert", "compresso", "compactado", "压缩", "圧縮", "مضغوط"],
+        "saving": ["Сохраняю…", "Saving…", "Guardando…", "Enregistrement…", "Speichern…", "Salvataggio…", "Salvando…", "正在保存…", "保存中…", "جارٍ الحفظ…"],
+        "progress": ["Страница %d из %d", "Page %d of %d", "Página %d de %d", "Page %d sur %d", "Seite %d von %d", "Pagina %d di %d", "Página %d de %d", "第 %d 页，共 %d 页", "%d / %d ページ", "صفحة %d من %d"],
+        "delete.doc": ["Удалить документ?", "Delete document?", "¿Eliminar documento?", "Supprimer le document ?", "Dokument löschen?", "Eliminare il documento?", "Excluir documento?", "删除文档？", "書類を削除しますか？", "حذف المستند؟"],
+        "delete.page": ["Удалить страницу?", "Delete page?", "¿Eliminar página?", "Supprimer la page ?", "Seite löschen?", "Eliminare la pagina?", "Excluir página?", "删除页面？", "ページを削除しますか？", "حذف الصفحة؟"],
+        "faceid.key": ["Добавь в Info.plist ключ NSFaceIDUsageDescription.", "Add NSFaceIDUsageDescription to Info.plist.", "Añade NSFaceIDUsageDescription a Info.plist.", "Ajoutez NSFaceIDUsageDescription à Info.plist.", "NSFaceIDUsageDescription in Info.plist ergänzen.", "Aggiungi NSFaceIDUsageDescription a Info.plist.", "Adicione NSFaceIDUsageDescription ao Info.plist.", "请在 Info.plist 中添加 NSFaceIDUsageDescription。", "Info.plistにNSFaceIDUsageDescriptionを追加してください。", "أضف NSFaceIDUsageDescription إلى Info.plist."],
+        "delete.n": ["Удалить (%d)", "Delete (%d)", "Eliminar (%d)", "Supprimer (%d)", "Löschen (%d)", "Elimina (%d)", "Excluir (%d)", "删除（%d）", "削除（%d）", "حذف (%d)"],
+        "delete.fail.n": ["Не удалось удалить файлов: %d", "Files not deleted: %d", "Archivos no eliminados: %d", "Fichiers non supprimés : %d", "Nicht gelöscht: %d", "File non eliminati: %d", "Arquivos não excluídos: %d", "未删除文件数：%d", "削除できないファイル：%d", "ملفات لم تُحذف: %d"],
+        "name.dot": ["Название не может начинаться с точки.", "A name cannot start with a dot.", "El nombre no puede empezar con punto.", "Le nom ne peut pas commencer par un point.", "Name darf nicht mit Punkt beginnen.", "Il nome non può iniziare con un punto.", "O nome não pode começar com ponto.", "名称不能以点开头。", "名前は「.」で始められません。", "لا يمكن أن يبدأ الاسم بنقطة."],
+        "rename.fail": ["Не получилось переименовать. Возможно, название занято.", "Rename failed. The name may be taken.", "No se pudo renombrar; quizá ya existe.", "Échec : ce nom existe peut-être déjà.", "Umbenennen fehlgeschlagen, Name evtl. vergeben.", "Rinomina fallita: nome forse in uso.", "Falha ao renomear; o nome pode existir.", "重命名失败，名称可能已存在。", "変更できません。同名があるかもしれません。", "تعذّرت إعادة التسمية؛ قد يكون الاسم مستخدمًا."],
+        "name.invalid": ["Введите корректное название.", "Enter a valid name.", "Escribe un nombre válido.", "Saisissez un nom valide.", "Gültigen Namen eingeben.", "Inserisci un nome valido.", "Digite um nome válido.", "请输入有效名称。", "正しい名前を入力してください。", "أدخل اسمًا صالحًا."],
+        "name.exists": ["Файл с таким названием уже есть.", "A file with this name exists.", "Ya existe un archivo con ese nombre.", "Un fichier porte déjà ce nom.", "Datei mit diesem Namen existiert.", "Esiste già un file con questo nome.", "Já existe um arquivo com esse nome.", "同名文件已存在。", "同名のファイルがあります。", "يوجد ملف بهذا الاسم."],
+        "renamed": ["Документ переименован.", "Document renamed.", "Documento renombrado.", "Document renommé.", "Dokument umbenannt.", "Documento rinominato.", "Documento renomeado.", "文档已重命名。", "名前を変更しました。", "تمت إعادة التسمية."],
+        "add.fail.n": ["Не удалось добавить фото: %d", "Photos not added: %d", "Fotos no añadidas: %d", "Photos non ajoutées : %d", "Nicht hinzugefügt: %d", "Foto non aggiunte: %d", "Fotos não adicionadas: %d", "未添加照片数：%d", "追加できない写真：%d", "صور لم تُضف: %d"],
+        "ocr.partial": ["⚠️ Не распознано страниц: %d", "⚠️ Pages not recognized: %d", "⚠️ Páginas sin reconocer: %d", "⚠️ Pages non reconnues : %d", "⚠️ Nicht erkannt: %d", "⚠️ Pagine non riconosciute: %d", "⚠️ Páginas não reconhecidas: %d", "⚠️ 未识别页数：%d", "⚠️ 認識できないページ：%d", "⚠️ صفحات لم تُقرأ: %d"],
+        "ocr.fail": ["Не получилось распознать текст.", "Text recognition failed.", "No se pudo reconocer el texto.", "Échec de la reconnaissance.", "Texterkennung fehlgeschlagen.", "Riconoscimento non riuscito.", "Falha no reconhecimento.", "文字识别失败。", "文字を認識できません。", "تعذّر التعرّف على النص."],
+        "ocr.none": ["Текст не найден.", "No text found.", "No se encontró texto.", "Aucun texte trouvé.", "Kein Text gefunden.", "Nessun testo trovato.", "Nenhum texto encontrado.", "未找到文字。", "文字がありません。", "لم يُعثر على نص."],
+        "pick.two": ["Выберите минимум два PDF.", "Choose at least two PDFs.", "Elige al menos dos PDF.", "Choisissez au moins deux PDF.", "Mindestens zwei PDFs wählen.", "Scegli almeno due PDF.", "Escolha ao menos dois PDFs.", "请至少选择两个 PDF。", "PDFを2つ以上選んでください。", "اختر ملفين على الأقل."],
+        "merged.ok": ["Объединённый PDF сохранён: %@", "Merged PDF saved: %@", "PDF unido guardado: %@", "PDF fusionné enregistré : %@", "Gespeichert: %@", "PDF unito salvato: %@", "PDF unido salvo: %@", "已保存：%@", "保存しました：%@", "تم الحفظ: %@"],
+        "page.saved": ["Страница сохранена: %@", "Page saved: %@", "Página guardada: %@", "Page enregistrée : %@", "Seite gespeichert: %@", "Pagina salvata: %@", "Página salva: %@", "页面已保存：%@", "ページを保存：%@", "حُفظت الصفحة: %@"],
+        "search.clear": ["Очистить поиск", "Clear search", "Borrar búsqueda", "Effacer la recherche", "Suche löschen", "Cancella ricerca", "Limpar busca", "清除搜索", "検索を消去", "مسح البحث"],
+        "compress.fail": ["Не получилось сжать PDF.", "Could not compress PDF.", "No se pudo comprimir.", "Échec de la compression.", "Komprimieren fehlgeschlagen.", "Compressione non riuscita.", "Falha ao compactar.", "无法压缩。", "圧縮できません。", "تعذّر الضغط."],
+        "compress.small": ["Файл уже компактный.", "The file is already small.", "El archivo ya es pequeño.", "Le fichier est déjà compact.", "Datei ist bereits klein.", "Il file è già compatto.", "O arquivo já é pequeno.", "文件已经很小。", "すでに十分小さいです。", "الملف صغير بالفعل."],
+        "compress.ok": ["Готово: было %@, стало %@.", "Done: %@ → %@.", "Listo: %@ → %@.", "Terminé : %@ → %@.", "Fertig: %@ → %@.", "Fatto: %@ → %@.", "Pronto: %@ → %@.", "完成：%@ → %@。", "完了：%@ → %@。", "تم: %@ ← %@."],
+        "auth.reason": ["Доступ к твоим документам", "Access to your documents", "Acceso a tus documentos", "Accès à vos documents", "Zugriff auf deine Dokumente", "Accesso ai tuoi documenti", "Acesso aos seus documentos", "访问你的文档", "書類へのアクセス", "الوصول إلى مستنداتك"]
     ]
 }
 
@@ -294,6 +407,76 @@ func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: 
     return ([top, quad[1], quad[2], bottom], 3)
 }
 
+/// Перспектива: точка листа (u, v от 0 до 1) ↔ точка на фото. Углы по часовой с верхнего левого.
+struct Homography {
+    let a, b, c, d, e, f, g, h: Double
+
+    init?(_ q: [CGPoint]) {
+        let x0 = Double(q[0].x), y0 = Double(q[0].y), x1 = Double(q[1].x), y1 = Double(q[1].y)
+        let x2 = Double(q[2].x), y2 = Double(q[2].y), x3 = Double(q[3].x), y3 = Double(q[3].y)
+        let dx1: Double = x1 - x2, dx2: Double = x3 - x2
+        let dx3: Double = x0 - x1 + x2 - x3
+        let dy1: Double = y1 - y2, dy2: Double = y3 - y2
+        let dy3: Double = y0 - y1 + y2 - y3
+        let den: Double = dx1 * dy2 - dx2 * dy1
+        guard abs(den) > 0.000001 else { return nil }
+        let pg: Double = (dx3 * dy2 - dx2 * dy3) / den
+        let ph: Double = (dx1 * dy3 - dx3 * dy1) / den
+        g = pg
+        h = ph
+        a = x1 - x0 + pg * x1
+        b = x3 - x0 + ph * x3
+        c = x0
+        d = y1 - y0 + pg * y1
+        e = y3 - y0 + ph * y3
+        f = y0
+    }
+
+    func map(_ u: Double, _ v: Double) -> (x: Double, y: Double) {
+        let w: Double = g * u + h * v + 1
+        return ((a * u + b * v + c) / w, (d * u + e * v + f) / w)
+    }
+
+    func unmap(_ x: Double, _ y: Double) -> (u: Double, v: Double) {
+        let m0: Double = e - f * h, m1: Double = c * h - b, m2: Double = b * f - c * e
+        let m3: Double = f * g - d, m4: Double = a - c * g, m5: Double = c * d - a * f
+        let m6: Double = d * h - e * g, m7: Double = b * g - a * h, m8: Double = a * e - b * d
+        let w: Double = m6 * x + m7 * y + m8
+        return ((m0 * x + m1 * y + m2) / w, (m3 * x + m4 * y + m5) / w)
+    }
+}
+
+/// Настоящее отношение ширины листа к высоте по четырём углам и примерному фокусу камеры.
+func trueAspect(_ q: [CGPoint], center: CGPoint, focal: Double) -> CGFloat? {
+    func vector(_ p: CGPoint) -> [Double] { [Double(p.x - center.x), Double(p.y - center.y), 1] }
+    func cross(_ a: [Double], _ b: [Double]) -> [Double] {
+        let x: Double = a[1] * b[2] - a[2] * b[1]
+        let y: Double = a[2] * b[0] - a[0] * b[2]
+        let z: Double = a[0] * b[1] - a[1] * b[0]
+        return [x, y, z]
+    }
+    func dot(_ a: [Double], _ b: [Double]) -> Double {
+        var sum: Double = 0
+        for i in 0..<3 { sum += a[i] * b[i] }
+        return sum
+    }
+    let m1 = vector(q[0]), m2 = vector(q[1]), m3 = vector(q[3]), m4 = vector(q[2])
+    let diagonal = cross(m1, m4)
+    let down2 = dot(cross(m2, m4), m3), down3 = dot(cross(m3, m4), m2)
+    guard abs(down2) > 0.000001, abs(down3) > 0.000001, focal > 0 else { return nil }
+    let k2: Double = dot(diagonal, m3) / down2
+    let k3: Double = dot(diagonal, m2) / down3
+    func squared(_ k: Double, _ m: [Double]) -> Double {
+        let x: Double = (k * m[0] - m1[0]) / focal
+        let y: Double = (k * m[1] - m1[1]) / focal
+        let z: Double = k - 1
+        return x * x + y * y + z * z
+    }
+    let height = squared(k3, m3)
+    guard height > 0 else { return nil }
+    return CGFloat((squared(k2, m2) / height).squareRoot())
+}
+
 func upright(_ img: UIImage) -> UIImage {
     // Больше пикселей: при сильном угле после perspectiveCorrection детали не теряются.
     let k = min(1, 6400 / max(img.size.width, img.size.height))
@@ -321,6 +504,7 @@ struct Page {
     var image: UIImage
     var quad: [CGPoint]
     var turns = 0
+    var zoom: CGFloat = 1
     var curved = UserDefaults.standard.bool(forKey: "book")
     var sharpen = true
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
@@ -404,64 +588,112 @@ struct Page {
         return CGPoint(x: a.x + (b.x - a.x) * t + bends[i].x * k, y: a.y + (b.y - a.y) * t + bends[i].y * k)
     }
 
-    // точка внутри листа с учётом всех четырёх изогнутых краёв
-    func surface(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
-        let t = edge(0, u), b = edge(2, u), l = edge(3, v), r = edge(1, v)
-        func mix(_ k: KeyPath<CGPoint, CGFloat>) -> CGFloat {
-            let top = quad[0][keyPath: k] * (1 - u) + quad[1][keyPath: k] * u
-            let bottom = quad[3][keyPath: k] * (1 - u) + quad[2][keyPath: k] * u
-            let flat = top * (1 - v) + bottom * v
-            let vertical = t[keyPath: k] * (1 - v) + b[keyPath: k] * v
-            let horizontal = l[keyPath: k] * (1 - u) + r[keyPath: k] * u
-            return vertical + horizontal - flat
-        }
-        return CGPoint(x: mix(\.x), y: mix(\.y))
-    }
-
-    // режем изогнутый лист на мелкие клетки и выпрямляем каждую
-    func flatten(_ input: CIImage) -> CIImage? {
-        let w = input.extent.width, h = input.extent.height
+    /// Размер выпрямленного листа: настоящие пропорции и без потери пикселей на ближней стороне.
+    func outputSize(_ width: CGFloat, _ height: CGFloat) -> CGSize {
         func length(_ i: Int) -> CGFloat {
             var total: CGFloat = 0
             for n in 0..<20 {
                 let a = edge(i, CGFloat(n) / 20), b = edge(i, CGFloat(n + 1) / 20)
-                total += hypot((b.x - a.x) * w, (b.y - a.y) * h)
+                total += hypot((b.x - a.x) * width, (b.y - a.y) * height)
             }
             return total
         }
-        let size = CGSize(width: ((length(0) + length(2)) / 2).rounded(), height: ((length(1) + length(3)) / 2).rounded())
-        if size.width < 10 || size.height < 10 { return nil }
-        // Более мелкая сетка + большее перекрытие → меньше швов и мягкости на изгибах.
-        let cols = 32, rows = 40
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            for row in 0..<rows {
-                for col in 0..<cols {
-                    let u0 = CGFloat(col) / CGFloat(cols), u1 = CGFloat(col + 1) / CGFloat(cols)
-                    let v0 = CGFloat(row) / CGFloat(rows), v1 = CGFloat(row + 1) / CGFloat(rows)
-                    func point(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
-                        let p = surface(u, v)
-                        return CGPoint(x: p.x * w, y: (1 - p.y) * h)
-                    }
-                    let fix = CIFilter.perspectiveCorrection()
-                    fix.inputImage = input
-                    fix.topLeft = point(u0, v0)
-                    fix.topRight = point(u1, v0)
-                    fix.bottomRight = point(u1, v1)
-                    fix.bottomLeft = point(u0, v1)
-                    autoreleasepool {
-                    if let out = fix.outputImage, let cell = ciContext.createCGImage(out, from: out.extent) {
-                        UIImage(cgImage: cell).draw(in: CGRect(x: u0 * size.width, y: v0 * size.height,
-                                                               width: size.width / CGFloat(cols) + 1.1,
-                                                               height: size.height / CGFloat(rows) + 1.1))
-                    }
+        let top = length(0), right = length(1), bottom = length(2), left = length(3)
+        var ratio: CGFloat = (top + bottom) / max(1, left + right)
+        let corners = quad.map { CGPoint(x: $0.x * width, y: $0.y * height) }
+        let focal = Double(max(width, height) * 0.75 * zoom)
+        if let real = trueAspect(corners, center: CGPoint(x: width / 2, y: height / 2), focal: focal),
+           real > ratio * 0.6, real < ratio * 1.7 {
+            ratio = real
+        }
+        let wide: CGFloat = max(max(top, bottom), max(left, right) * ratio)
+        let tall: CGFloat = wide / max(0.01, ratio)
+        let k: CGFloat = min(1, 4800 / max(1, max(wide, tall)))
+        return CGSize(width: (wide * k).rounded(), height: (tall * k).rounded())
+    }
+
+    /// Изогнутый лист за один проход: перспектива плюс изгиб в плоскости самого листа.
+    func unwarp(_ cg: CGImage) -> CGImage? {
+        let sw = cg.width, sh = cg.height
+        let fw = CGFloat(sw), fh = CGFloat(sh)
+        let size = outputSize(fw, fh)
+        let width = Int(size.width), height = Int(size.height)
+        guard width > 10, height > 10,
+              let plane = Homography(quad.map { CGPoint(x: $0.x * fw, y: $0.y * fh) }) else { return nil }
+        func curve(_ i: Int) -> [(Double, Double)] {
+            var points: [(Double, Double)] = []
+            for n in 0...64 {
+                let p = edge(i, CGFloat(n) / 64)
+                let flat = plane.unmap(Double(p.x * fw), Double(p.y * fh))
+                points.append(i % 2 == 0 ? (flat.u, flat.v) : (flat.v, flat.u))
+            }
+            return points.sorted { $0.0 < $1.0 }
+        }
+        func value(_ table: [(Double, Double)], _ x: Double) -> Double {
+            if x <= table[0].0 { return table[0].1 }
+            for k in 1..<table.count where x <= table[k].0 {
+                let a = table[k - 1], b = table[k]
+                let t: Double = (x - a.0) / max(0.000001, b.0 - a.0)
+                return a.1 + (b.1 - a.1) * t
+            }
+            return table[table.count - 1].1
+        }
+        let top = curve(0), right = curve(1), bottom = curve(2), left = curve(3)
+        let us: [Double] = (0..<width).map { Double($0) / Double(width - 1) }
+        let vs: [Double] = (0..<height).map { Double($0) / Double(height - 1) }
+        let vTop: [Double] = us.map { value(top, $0) }
+        let vBottom: [Double] = us.map { value(bottom, $0) }
+        let uLeft: [Double] = vs.map { value(left, $0) }
+        let uRight: [Double] = vs.map { value(right, $0) }
+
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = CGImageAlphaInfo.noneSkipLast.rawValue
+        var source = [UInt8](repeating: 0, count: sw * sh * 4)
+        source.withUnsafeMutableBytes { buffer in
+            let context = CGContext(data: buffer.baseAddress, width: sw, height: sh, bitsPerComponent: 8,
+                                    bytesPerRow: sw * 4, space: space, bitmapInfo: info)
+            context?.draw(cg, in: CGRect(x: 0, y: 0, width: sw, height: sh))
+        }
+        var target = [UInt8](repeating: 255, count: width * height * 4)
+        source.withUnsafeBufferPointer { (src: UnsafeBufferPointer<UInt8>) -> Void in
+            target.withUnsafeMutableBufferPointer { (dst: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
+                guard let input = src.baseAddress, let output = dst.baseAddress else { return }
+                DispatchQueue.concurrentPerform(iterations: height) { y in
+                    let v: Double = vs[y]
+                    for x in 0..<width {
+                        let u: Double = us[x]
+                        let flatU: Double = uLeft[y] * (1 - u) + uRight[y] * u
+                        let flatV: Double = vTop[x] * (1 - v) + vBottom[x] * v
+                        let p = plane.map(flatU, flatV)
+                        if !p.x.isFinite || !p.y.isFinite { continue }
+                        let px: Double = min(max(p.x - 0.5, 0), Double(sw - 1))
+                        let py: Double = min(max(p.y - 0.5, 0), Double(sh - 1))
+                        let x0 = Int(px), y0 = Int(py)
+                        let x1 = min(x0 + 1, sw - 1), y1 = min(y0 + 1, sh - 1)
+                        let fx: Double = px - Double(x0)
+                        let fy: Double = py - Double(y0)
+                        let i00 = (y0 * sw + x0) * 4, i10 = (y0 * sw + x1) * 4
+                        let i01 = (y1 * sw + x0) * 4, i11 = (y1 * sw + x1) * 4
+                        let o = (y * width + x) * 4
+                        for k in 0..<3 {
+                            let a: Double = Double(input[i00 + k])
+                            let b: Double = Double(input[i10 + k])
+                            let c: Double = Double(input[i01 + k])
+                            let d: Double = Double(input[i11 + k])
+                            let upper: Double = a + (b - a) * fx
+                            let lower: Double = c + (d - c) * fx
+                            let mixed: Double = upper + (lower - upper) * fy
+                            output[o + k] = UInt8(min(255, max(0, mixed.rounded())))
+                        }
                     }
                 }
             }
         }
-        return image.cgImage.map { CIImage(cgImage: $0) }
+        return target.withUnsafeMutableBytes { buffer -> CGImage? in
+            let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                    bytesPerRow: width * 4, space: space, bitmapInfo: info)
+            return context?.makeImage()
+        }
     }
 
     func render() -> UIImage {
@@ -485,8 +717,15 @@ struct Page {
         fix.topRight = p[1]
         fix.bottomRight = p[2]
         fix.bottomLeft = p[3]
-        var out = fix.outputImage ?? input
-        if bends.contains(where: { $0 != .zero }), let flat = flatten(input) { out = flat }
+        var out = input
+        if bends.contains(where: { $0 != .zero }), let flat = unwarp(cg) {
+            out = CIImage(cgImage: flat)
+        } else if let corrected = fix.outputImage, corrected.extent.width > 1, corrected.extent.height > 1 {
+            let size = outputSize(w, h)
+            let scaled = corrected.transformed(by: CGAffineTransform(scaleX: size.width / corrected.extent.width,
+                                                                     y: size.height / corrected.extent.height))
+            out = scaled.cropped(to: scaled.extent.insetBy(dx: 2, dy: 2).integral)
+        }
 
         if filter != .original {
             let f = CIFilter.documentEnhancer()
@@ -899,7 +1138,9 @@ struct ScanFlow: View {
         busy = true
         camera.stop()
         Task { @MainActor in
-            current = await runInBackground { Page(image) }
+            var page = await runInBackground { Page(image) }
+            page.zoom = camera.zoom
+            current = page
             busy = false
         }
     }
@@ -932,9 +1173,9 @@ struct ScanFlow: View {
         busy = true
         defer { busy = false }
         let sources = pages
-        let destination = freeURL("Скан \(stamp())")
+        let destination = freeURL("\(AppLanguage.text("f.scan")) \(stamp())")
         let total = sources.count
-        status = "Сохраняю…"
+        status = AppLanguage.text("saving")
         UIApplication.shared.isIdleTimerDisabled = true // экран не гаснет посреди сохранения
         defer {
             UIApplication.shared.isIdleTimerDisabled = false
@@ -942,7 +1183,7 @@ struct ScanFlow: View {
         }
         let report: (Int) -> Void = { page in
             DispatchQueue.main.async {
-                if busy { status = "Страница \(page) из \(total)" }
+                if busy { status = AppLanguage.format("progress", page, total) }
             }
         }
         let count = await runInBackground {
@@ -1255,7 +1496,7 @@ struct HomeView: View {
             } message: {
                 Text(AppLanguage.text("merge.error.message"))
             }
-            .confirmationDialog("Удалить документ?",
+            .confirmationDialog(AppLanguage.text("delete.doc"),
                                 isPresented: deleteAlertBinding,
                                 titleVisibility: .visible,
                                 presenting: deleting) { url in
@@ -1383,7 +1624,7 @@ struct HomeView: View {
                     ciContext.clearCaches()
                 }
 
-                let destination = freeURL("Скан \(stamp())")
+                let destination = freeURL("\(AppLanguage.text("f.scan")) \(stamp())")
                 let sources = imageURLs
                 let written = try await runInBackground { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination) } }
                     .get()
@@ -1406,7 +1647,7 @@ struct HomeView: View {
         guard urls.count >= 2, !merging else { return }
         merging = true
 
-        let destination = freeURL("Объединённый PDF \(stamp())")
+        let destination = freeURL("\(AppLanguage.text("f.merged")) \(stamp())")
 
         DispatchQueue.global(qos: .userInitiated).async {
             let success = PDFDocumentStore.merge(urls, to: destination)
@@ -1425,7 +1666,7 @@ struct HomeView: View {
     func toggleLock() {
         // без этой строки в Info.plist обращение к Face ID роняет приложение
         guard Bundle.main.object(forInfoDictionaryKey: "NSFaceIDUsageDescription") != nil else {
-            fileError = "Добавь в Info.plist ключ NSFaceIDUsageDescription, тогда замок заработает."
+            fileError = AppLanguage.text("faceid.key")
             return
         }
         Task { @MainActor in
@@ -1447,7 +1688,7 @@ struct HomeView: View {
                 }
                 Spacer()
                 Button(role: .destructive) { deletingSelected = true } label: {
-                    Label("Удалить (\(selected.count))", systemImage: "trash")
+                    Label(AppLanguage.format("delete.n", selected.count), systemImage: "trash")
                 }
                 .disabled(selected.isEmpty)
             }
@@ -1471,7 +1712,7 @@ struct HomeView: View {
         selected = []
         selecting = false
         reload()
-        if failures > 0 { fileError = "Не удалось удалить файлов: \(failures)" }
+        if failures > 0 { fileError = AppLanguage.format("delete.fail.n", failures) }
     }
 
     func toggle(_ url: URL) {
@@ -1485,7 +1726,7 @@ struct HomeView: View {
     func compress(_ url: URL) {
         guard !working else { return }
         working = true
-        let destination = freeURL(url.deletingPathExtension().lastPathComponent + " (сжатый)")
+        let destination = freeURL(url.deletingPathExtension().lastPathComponent + " (\(AppLanguage.text("f.compressed")))")
         Task { @MainActor in
             let result = await runInBackground { compressPDF(url, to: destination) }
             working = false
@@ -1534,13 +1775,13 @@ struct HomeView: View {
         defer { reload() }
         guard let url = renaming, !clean.isEmpty, clean != url.deletingPathExtension().lastPathComponent else { return }
         guard !clean.hasPrefix(".") else {
-            fileError = "Название не может начинаться с точки."
+            fileError = AppLanguage.text("name.dot")
             return
         }
         do {
             try FileManager.default.moveItem(at: url, to: docs.appendingPathComponent(clean + ".pdf"))
         } catch {
-            fileError = "Не получилось переименовать. Возможно, такое название уже занято."
+            fileError = AppLanguage.text("rename.fail")
         }
     }
 
@@ -1803,7 +2044,7 @@ struct DocumentView: View {
                         .font(.headline)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Переименовать документ: \(documentName)")
+                    .accessibilityLabel("\(AppLanguage.text("rename.document")): \(documentName)")
                 }
             }
             .disabled(working)
@@ -1843,7 +2084,7 @@ struct DocumentView: View {
             } message: {
                 Text(String(format: AppLanguage.text("selected.pages.message"), selectedPages.count))
             }
-            .confirmationDialog("Удалить страницу?", isPresented: deleteBinding,
+            .confirmationDialog(AppLanguage.text("delete.page"), isPresented: deleteBinding,
                                 titleVisibility: .visible, presenting: pendingDelete) { page in
                 Button(AppLanguage.text("delete"), role: .destructive) { remove(page) }
                 Button(AppLanguage.text("cancel"), role: .cancel) { pendingDelete = nil }
@@ -1920,7 +2161,7 @@ struct DocumentView: View {
             .replacingOccurrences(of: "/", with: "-")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty, !clean.hasPrefix(".") else {
-            notice = "Введите корректное название документа."
+            notice = AppLanguage.text("name.invalid")
             documentName = currentFileName
             return
         }
@@ -1928,7 +2169,7 @@ struct DocumentView: View {
         let destination = activeURL.deletingLastPathComponent().appendingPathComponent(clean).appendingPathExtension("pdf")
         guard destination.standardizedFileURL != activeURL.standardizedFileURL else { return }
         guard !FileManager.default.fileExists(atPath: destination.path) else {
-            notice = "Файл с таким названием уже существует."
+            notice = AppLanguage.text("name.exists")
             documentName = currentFileName
             return
         }
@@ -1941,9 +2182,9 @@ struct DocumentView: View {
                 refreshPages()
             }
             documentName = clean
-            notice = "Документ переименован."
+            notice = AppLanguage.text("renamed")
         } catch {
-            notice = "Не удалось переименовать документ."
+            notice = AppLanguage.text("rename.fail")
             documentName = currentFileName
         }
     }
@@ -1986,7 +2227,7 @@ struct DocumentView: View {
             picked = []
             save()
             working = false
-            if missed > 0 { notice = "Не удалось добавить фотографий: \(missed)" }
+            if missed > 0 { notice = AppLanguage.format("add.fail.n", missed) }
         }
     }
 
@@ -2010,7 +2251,7 @@ struct DocumentView: View {
 
     func reorder(_ pages: [PDFPage]) {
         guard let doc = holder.view.document, !pages.isEmpty, pages.count == doc.pageCount else { return }
-        let visiblePage = doc.currentPage
+        let visiblePage = holder.view.currentPage
         let visiblePageID = visiblePage.map(ObjectIdentifier.init)
         while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
         for page in pages { doc.insert(page, at: doc.pageCount) }
@@ -2050,7 +2291,7 @@ struct DocumentView: View {
         guard let doc = holder.view.document, doc.index(for: page) != NSNotFound else { return }
         selectedPages.remove(ObjectIdentifier(page))
         guard doc.pageCount > 1 else {
-            notice = "В документе осталась одна страница. Удалить её нельзя, чтобы не оставить пустой PDF."
+            notice = AppLanguage.text("keep.one.page")
             return
         }
         let oldIndex = doc.index(for: page)
@@ -2127,10 +2368,10 @@ struct DocumentView: View {
             working = false
             if !parts.isEmpty {
                 var result = parts.joined(separator: "\n\n")
-                if errors > 0 { result = "⚠️ Не распознано страниц: \(errors)\n\n" + result }
+                if errors > 0 { result = AppLanguage.format("ocr.partial", errors) + "\n\n" + result }
                 recognized = RecognizedText(value: result)
             } else {
-                notice = errors > 0 ? "Не получилось распознать текст." : "Текст на страницах не найден."
+                notice = errors > 0 ? AppLanguage.text("ocr.fail") : AppLanguage.text("ocr.none")
             }
         }
     }
@@ -2152,13 +2393,13 @@ struct DocumentView: View {
     }
 
     func mergePDFs(_ urls: [URL]) {
-        guard urls.count >= 2 else { notice = "Выберите минимум два PDF-файла."; return }
+        guard urls.count >= 2 else { notice = AppLanguage.text("pick.two"); return }
         working = true
-        let destination = freeURL("Объединённый PDF \(stamp())")
+        let destination = freeURL("\(AppLanguage.text("f.merged")) \(stamp())")
         Task { @MainActor in
             let success = await runInBackground { PDFDocumentStore.merge(urls, to: destination) }
             working = false
-            notice = success ? "Объединённый PDF сохранён: \(destination.lastPathComponent)" : "Не удалось объединить выбранные PDF-файлы."
+            notice = success ? AppLanguage.format("merged.ok", destination.lastPathComponent) : AppLanguage.text("merge.error.title")
         }
     }
 
@@ -2167,9 +2408,9 @@ struct DocumentView: View {
     func exportCurrentPage() {
         guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
         let index = doc.index(for: page) + 1
-        let destination = freeURL("\(currentFileName) — страница \(index)")
+        let destination = freeURL("\(currentFileName) — \(AppLanguage.format("page.number", index))")
         guard PDFDocumentStore.exportPage(page, to: destination) else { failed = true; return }
-        notice = "Страница сохранена отдельным PDF: \n\(destination.lastPathComponent)"
+        notice = AppLanguage.format("page.saved", destination.lastPathComponent)
     }
 
     func save() {
@@ -2220,7 +2461,7 @@ struct PDFSearchSheet: View {
                         .onSubmit(runSearch)
                     if !query.isEmpty {
                         Button { query = ""; results = [] } label: { Image(systemName: "xmark.circle.fill") }
-                            .accessibilityLabel("Очистить поиск")
+                            .accessibilityLabel(AppLanguage.text("search.clear"))
                     }
                 }
                 .padding(12)
@@ -2245,7 +2486,7 @@ struct PDFSearchSheet: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(3)
                                 if let page = selection.pages.first, let document {
-                                    Text("Страница \(document.index(for: page) + 1)")
+                                    Text(AppLanguage.format("page.number", document.index(for: page) + 1))
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
                                 }
@@ -2437,7 +2678,7 @@ func indexedText(_ url: URL) -> String {
 
 /// Пересобирает страницы в JPEG (~144 dpi). Возвращает сообщение для пользователя.
 func compressPDF(_ url: URL, to destination: URL) -> String {
-    let failure = "Не получилось сжать PDF."
+    let failure = AppLanguage.text("compress.fail")
     guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { return failure }
     var written = 0
     let renderer = UIGraphicsPDFRenderer(bounds: PDFFileBuilder.pageRect)
@@ -2466,17 +2707,17 @@ func compressPDF(_ url: URL, to destination: URL) -> String {
     let before = bytes(url), after = bytes(destination)
     guard written == document.pageCount, after > 0, after < before else {
         try? FileManager.default.removeItem(at: destination)
-        return written == document.pageCount ? "Файл уже компактный, копия не нужна." : failure
+        return written == document.pageCount ? AppLanguage.text("compress.small") : failure
     }
     let format = { (n: Int) in ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
-    return "Готово: было \(format(before)), стало \(format(after)). Оригинал на месте."
+    return AppLanguage.format("compress.ok", format(before), format(after))
 }
 
 @MainActor
 func authenticate() async -> Bool {
     let context = LAContext()
     return (try? await context.evaluatePolicy(.deviceOwnerAuthentication,
-                                              localizedReason: "Доступ к твоим документам")) ?? false
+                                              localizedReason: AppLanguage.text("auth.reason"))) ?? false
 }
 
 /// Замок: при уходе в фон экран с документами убирается до проверки.
@@ -2522,6 +2763,18 @@ struct AppSettingsSheet: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+struct RootView: View {
+    @AppStorage("appLanguage") private var language = "ru"
+
+    var body: some View {
+        LockGate()
+            .environment(\.layoutDirection, AppLanguage.current == "ar" ? .rightToLeft : .leftToRight)
+            .environment(\.locale, Locale(identifier: AppLanguage.current))
+            .preferredColorScheme(.dark)
+            .tint(.mint)
     }
 }
 
@@ -2603,7 +2856,7 @@ struct PageOrganizer: View {
                     HStack(spacing: 14) {
                         PageThumbnail(page: page, rotation: page.rotation)
                             .frame(width: 48, height: 64)
-                        Text("Страница \(index + 1)")
+                        Text(AppLanguage.format("page.number", index + 1))
                             .font(.body.weight(.medium))
                         Spacer()
                         Image(systemName: "line.3.horizontal")

@@ -118,13 +118,26 @@ func upright(_ img: UIImage) -> UIImage {
     return UIGraphicsImageRenderer(size: size, format: format).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
 }
 
+enum ScanFilter: Int, CaseIterable {
+    case document, original, gray, blackWhite
+
+    var title: String {
+        switch self {
+        case .document: return "Документ"
+        case .original: return "Оригинал"
+        case .gray: return "Серый"
+        case .blackWhite: return "Ч/Б"
+        }
+    }
+}
+
 struct Page {
     var image: UIImage
     var quad: [CGPoint]
     var turns = 0
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
     var bends = [CGPoint](repeating: .zero, count: 4)
-    var enhance = true
+    var filter = ScanFilter(rawValue: UserDefaults.standard.integer(forKey: "filter")) ?? .document
 
     init(_ source: UIImage) {
         image = upright(source)
@@ -260,16 +273,27 @@ struct Page {
         fix.bottomLeft = p[3]
         var out = fix.outputImage ?? input
         if bends.contains(where: { $0 != .zero }), let flat = flatten(input) { out = flat }
-        if enhance {
+        if filter != .original {
             let f = CIFilter.documentEnhancer()
             f.inputImage = out
             f.amount = 0.7
             out = f.outputImage ?? out
         }
+        if filter == .gray || filter == .blackWhite {
+            let mono = CIFilter.photoEffectMono()
+            mono.inputImage = out
+            out = mono.outputImage ?? out
+        }
         let sharp = CIFilter.sharpenLuminance()
         sharp.inputImage = out
         sharp.sharpness = 0.5
         out = sharp.outputImage?.cropped(to: out.extent) ?? out
+        if filter == .blackWhite {
+            let threshold = CIFilter.colorThreshold()
+            threshold.inputImage = out
+            threshold.threshold = 0.55
+            out = threshold.outputImage?.cropped(to: out.extent) ?? out
+        }
         let sides: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
         out = out.oriented(sides[turns % 4])
         guard let result = ciContext.createCGImage(out, from: out.extent) else { return image }
@@ -600,9 +624,15 @@ struct Editor: View {
                 Spacer()
                 Text("Страница \(count)")
                 Spacer()
-                Button(page.enhance ? "Документ" : "Оригинал") {
-                    page.enhance.toggle()
-                    refresh()
+                Menu(page.filter.title) {
+                    ForEach(ScanFilter.allCases, id: \.self) { option in
+                        Button(option.title) {
+                            page.filter = option
+                            UserDefaults.standard.set(option.rawValue, forKey: "filter")
+                            cropping = false
+                            refresh()
+                        }
+                    }
                 }
             }
             .padding()
@@ -721,11 +751,37 @@ struct HomeView: View {
     @State private var deleting: URL?
     @State private var fileError: String?
 
-    var shown: [URL] { files.filter { query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query) } }
+    @State private var texts: [URL: String] = [:]
+    @State private var indexing = false
+
+    var shown: [URL] {
+        files.filter {
+            query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
+                || (texts[$0]?.localizedCaseInsensitiveContains(query) ?? false)
+        }
+    }
+
+    /// Читает текст документов, пока открыт поиск. Результат кэшируется на диске.
+    @MainActor
+    func buildIndex() async {
+        guard query.count >= 2 else {
+            indexing = false
+            return
+        }
+        indexing = true
+        for url in files {
+            if Task.isCancelled { return }
+            let text = await background { indexedText(url) }
+            if Task.isCancelled { return }
+            texts[url] = text
+        }
+        indexing = false
+    }
 
     var body: some View {
         NavigationStack {
             List {
+                if indexing { ProgressView("Читаю документы…") }
                 ForEach(shown, id: \.self) { url in row(url) }
             }
             .navigationTitle("ScanPro")
@@ -745,7 +801,7 @@ struct HomeView: View {
                 if merging {
                     ProgressView("Объединяю PDF…")
                 } else if working {
-                    ProgressView("Делаю скан…")
+                    ProgressView("Обрабатываю…")
                 }
             }
             .fileImporter(isPresented: $showMergePicker,
@@ -788,7 +844,8 @@ struct HomeView: View {
             } message: {
                 Text(fileError ?? "")
             }
-            .searchable(text: $query, prompt: "Поиск по названию")
+            .searchable(text: $query, prompt: "Название или текст внутри")
+            .task(id: query.count >= 2) { await buildIndex() }
             .safeAreaInset(edge: .bottom) {
                 Button { scanning = true } label: {
                     Image(systemName: "camera.fill").font(.title).foregroundStyle(.black)
@@ -871,6 +928,18 @@ struct HomeView: View {
         }
     }
 
+    func compress(_ url: URL) {
+        guard !working else { return }
+        working = true
+        let destination = freeURL(url.deletingPathExtension().lastPathComponent + " (сжатый)")
+        Task { @MainActor in
+            let result = await background { compressPDF(url, to: destination) }
+            working = false
+            reload()
+            fileError = result
+        }
+    }
+
     func row(_ url: URL) -> some View {
         HStack(spacing: 12) {
             Thumbnail(url: url)
@@ -878,6 +947,7 @@ struct HomeView: View {
             Spacer()
             Menu {
                 Button { opened = url } label: { Label("Открыть", systemImage: "doc.text") }
+                Button { compress(url) } label: { Label("Сжатая копия", systemImage: "arrow.down.doc") }
                 ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
                 Button {
                     name = url.deletingPathExtension().lastPathComponent
@@ -1321,4 +1391,69 @@ struct PageOrganizer: View {
             }
         }
     }
+}
+
+/// Текст документа для поиска: готовый текстовый слой или OCR для сканов.
+func indexedText(_ url: URL) -> String {
+    let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    let version = Int(fileDate(url, .contentModificationDateKey).timeIntervalSince1970)
+    let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+    let name = url.deletingPathExtension().lastPathComponent
+    let cache = caches.appendingPathComponent("\(name.prefix(60))-\(version)-\(size).txt")
+    if let saved = try? String(contentsOf: cache, encoding: .utf8) { return saved }
+    guard let document = PDFDocument(url: url) else { return "" }
+    var parts: [String] = []
+    var complete = true
+    for index in 0..<document.pageCount {
+        autoreleasepool {
+            guard let page = document.page(at: index) else { return }
+            if let text = page.string, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                parts.append(text)
+            } else if let text = readText(page.thumbnail(of: CGSize(width: 2000, height: 2800), for: .mediaBox)) {
+                parts.append(text)
+            } else {
+                complete = false
+            }
+        }
+    }
+    let result = parts.joined(separator: "\n")
+    if complete { try? result.write(to: cache, atomically: true, encoding: .utf8) }
+    return result
+}
+
+/// Пересобирает страницы в JPEG (~144 dpi). Возвращает сообщение для пользователя.
+func compressPDF(_ url: URL, to destination: URL) -> String {
+    let failure = "Не получилось сжать PDF."
+    guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { return failure }
+    var written = 0
+    let renderer = UIGraphicsPDFRenderer(bounds: PDFFileBuilder.pageRect)
+    do {
+        try renderer.writePDF(to: destination) { context in
+            for index in 0..<document.pageCount {
+                autoreleasepool {
+                    guard let page = document.page(at: index) else { return }
+                    let box = page.bounds(for: .mediaBox)
+                    let turned = page.rotation % 180 != 0
+                    let size = turned ? CGSize(width: box.height, height: box.width) : box.size
+                    let scale = 1684 / max(size.width, size.height, 1)
+                    let image = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
+                    guard let jpeg = image.jpegData(compressionQuality: 0.55),
+                          let cgImage = UIImage(data: jpeg)?.cgImage else { return }
+                    PDFFileBuilder.draw(cgImage, in: context)
+                    written += 1
+                }
+            }
+        }
+    } catch {
+        try? FileManager.default.removeItem(at: destination)
+        return failure
+    }
+    func bytes(_ file: URL) -> Int { (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0 }
+    let before = bytes(url), after = bytes(destination)
+    guard written == document.pageCount, after > 0, after < before else {
+        try? FileManager.default.removeItem(at: destination)
+        return written == document.pageCount ? "Файл уже компактный, копия не нужна." : failure
+    }
+    let format = { (n: Int) in ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
+    return "Готово: было \(format(before)), стало \(format(after)). Оригинал на месте. Текстовый слой в копии не сохраняется."
 }

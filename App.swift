@@ -1139,9 +1139,7 @@ struct HomeView: View {
                 Button("Отмена", role: .cancel) {}
             }
             .onAppear(perform: reload)
-            .onChange(of: opened) { _, value in
-                if value == nil { reload() }
-            }
+            .onChange(of: opened, perform: openedChanged)
         }
     }
 
@@ -1326,6 +1324,11 @@ struct HomeView: View {
         } catch {
             fileError = "Не получилось переименовать. Возможно, такое название уже занято."
         }
+    }
+
+    private func openedChanged(_ value: URL?) {
+        guard value == nil else { return }
+        reload()
     }
 
     func reload() {

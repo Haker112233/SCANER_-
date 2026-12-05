@@ -9,6 +9,7 @@ import CoreImage.CIFilterBuiltins
 import UniformTypeIdentifiers
 import LocalAuthentication
 import CoreText
+import ImageIO
 
 @main
 struct ScannerApp: App {
@@ -56,10 +57,6 @@ enum AppLanguage {
         "choose": ["Выбрать", "Select", "Elegir", "Choisir", "Auswählen", "Seleziona", "Selecionar", "选择", "選択", "تحديد"],
         "close": ["Закрыть", "Close", "Cerrar", "Fermer", "Schließen", "Chiudi", "Fechar", "关闭", "閉じる", "إغلاق"],
         "compress.action": ["Сжать", "Compress", "Comprimir", "Compresser", "Komprimieren", "Comprimi", "Comprimir", "压缩", "圧縮", "ضغط"],
-        "compress.choose": ["Сжатие PDF", "PDF compression", "Compresión PDF", "Compression PDF", "PDF-Komprimierung", "Compressione PDF", "Compressão PDF", "PDF 压缩", "PDF圧縮", "ضغط PDF"],
-        "compress.strong": ["Сильно — с потерей качества", "Strong — lower quality", "Fuerte — menor calidad", "Forte — qualité réduite", "Stark — Qualitätsverlust", "Forte — qualità ridotta", "Forte — menor qualidade", "强力 — 降低质量", "強力：画質低下あり", "قوي — جودة أقل"],
-        "compress.lossless": ["Без потери качества", "Without quality loss", "Sin pérdida de calidad", "Sans perte de qualité", "Ohne Qualitätsverlust", "Senza perdita di qualità", "Sem perda de qualidade", "无损", "画質を維持", "دون فقدان الجودة"],
-        "compress.explain": ["Сильное сжатие уменьшает разрешение и удаляет выделяемый текст. Без потери качества: оптимизация структуры без пересъёмки страниц и JPEG-сжатия; уменьшение не гарантировано. Оригинал остаётся.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept.", "Strong compression reduces resolution and removes selectable text. Lossless mode rewrites the structure without rasterizing pages or JPEG recompression; savings are not guaranteed. The original is kept."],
         "compress.copy": ["Сжатая копия", "Compressed copy", "Copia comprimida", "Copie compressée", "Komprimierte Kopie", "Copia compressa", "Cópia compactada", "压缩副本", "圧縮コピー", "نسخة مضغوطة"],
         "continue": ["Продолжить", "Continue", "Continuar", "Continuer", "Weiter", "Continua", "Continuar", "继续", "続ける", "متابعة"],
         "crop.shape": ["Форма рамки", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape", "Crop shape"],
@@ -122,6 +119,7 @@ enum AppLanguage {
         "rename.document": ["Переименовать документ", "Rename document", "Renombrar documento", "Renommer le document", "Dokument umbenennen", "Rinomina documento", "Renomear documento", "重命名文档", "書類名を変更", "إعادة تسمية المستند"],
         "retake": ["Переснять", "Retake", "Repetir", "Reprendre", "Neu aufnehmen", "Rifai", "Refazer", "重拍", "撮り直す", "إعادة التصوير"],
         "right": ["Справа", "Right", "Derecha", "Droite", "Rechts", "Destra", "Direita", "靠右", "右", "اليمين"],
+        "rotate.left": ["Повернуть влево", "Rotate left", "Girar a la izquierda", "Tourner à gauche", "Nach links drehen", "Ruota a sinistra", "Girar à esquerda", "向左旋转", "左に回転", "تدوير لليسار"],
         "rotate": ["Повернуть", "Rotate", "Girar", "Pivoter", "Drehen", "Ruota", "Girar", "旋转", "回転", "تدوير"],
         "save": ["Сохранить", "Save", "Guardar", "Enregistrer", "Speichern", "Salva", "Salvar", "保存", "保存", "حفظ"],
         "save.changes.failed": ["Не получилось сохранить изменения", "Could not save changes", "No se guardaron los cambios", "Modifications non enregistrées", "Änderungen nicht gespeichert", "Modifiche non salvate", "Alterações não salvas", "无法保存更改", "変更を保存できません", "تعذّر حفظ التغييرات"],
@@ -195,16 +193,54 @@ enum AppLanguage {
 }
 
 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-let ciContext = CIContext()
+let ciContext = CIContext(options: [.cacheIntermediates: false])
+// Limit concurrent full-resolution work: a burst of edits must not allocate several HQ buffers.
+private let imageWorkQueue = DispatchQueue(label: "nps.image-work", qos: .userInitiated)
+
+func draftThumbnail(at url: URL) -> UIImage? {
+    let options = [kCGImageSourceShouldCache: false] as CFDictionary
+    guard let source = CGImageSourceCreateWithURL(url as CFURL, options) else { return nil }
+    let thumbnailOptions = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                            kCGImageSourceCreateThumbnailWithTransform: true,
+                            kCGImageSourceThumbnailMaxPixelSize: 280,
+                            kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+    guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions) else { return nil }
+    return UIImage(cgImage: image)
+}
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
 
 /// Тяжёлую работу уводим с главного потока, чтобы интерфейс не замирал.
 func runInBackground<T>(_ work: @escaping () -> T) async -> T {
     await withCheckedContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
+        imageWorkQueue.async {
             continuation.resume(returning: autoreleasepool { work() })
         }
     }
+}
+
+/// Cancellation is checked on the worker queue, not only before enqueuing.
+/// Saves/exports still use runInBackground and are never silently discarded.
+private final class WorkCancellation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stopped = false
+    func cancel() { lock.lock(); stopped = true; lock.unlock() }
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
+}
+
+func runDisposableImageWork<T>(_ work: @escaping () -> T) async -> T? {
+    let cancellation = WorkCancellation()
+    return await withTaskCancellationHandler(operation: {
+        await withCheckedContinuation { continuation in
+            imageWorkQueue.async {
+                guard !cancellation.isCancelled else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                let result = autoreleasepool { work() }
+                continuation.resume(returning: cancellation.isCancelled ? nil : result)
+            }
+        }
+    }, onCancel: { cancellation.cancel() })
 }
 
 /// Свободное имя файла: ничего не перезаписываем молча.
@@ -927,7 +963,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         var found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
         if let points = found, UserDefaults.standard.bool(forKey: "book") {
-            let frame = CIImage(cvPixelBuffer: buffer)
+            let input = CIImage(cvPixelBuffer: buffer)
+            let factor = min(1, 960 / max(input.extent.width, input.extent.height))
+            let frame = input.transformed(by: CGAffineTransform(scaleX: factor, y: factor))
             if let cg = ciContext.createCGImage(frame, from: frame.extent) {
                 found = trimAtGutter(points, in: cg).quad
             }
@@ -1060,6 +1098,11 @@ struct ScanFlow: View {
     @AppStorage("book") private var book = false
     @AppStorage("highQualityScan") private var highQualityScan = false
     @State private var showModeDial = false
+    @GestureState private var modeGestureTracking = false
+    @State private var modeHoldActive = false
+    @State private var heldModeIndex = 0
+    @State private var heldDialRotation: CGFloat?
+    @State private var suppressModeTapUntil = Date.distantPast
 
     @State private var draftStripVisible = true
     @State private var editingDraft: URL?
@@ -1111,7 +1154,6 @@ struct ScanFlow: View {
                        next: { Task { if await keep() { camera.start() } } },
                        save: { Task { if await keep() { await savePDF() } } },
                        close: { confirmExit = true },
-                       duplicatePage: { Task { await duplicateCapture() } },
                        deletePage: { draftDeleteConfirmation = true },
                        reviewStrip: AnyView(reviewPagesStrip),
                        pagePosition: reviewPosition,
@@ -1136,6 +1178,15 @@ struct ScanFlow: View {
         }
         .onDisappear { camera.setModeDialVisible(false); camera.stop() }
         .onChange(of: showModeDial) { _, visible in camera.setModeDialVisible(visible) }
+        .onChange(of: modeGestureTracking) { _, tracking in
+            // Also clean up when iOS cancels a gesture (e.g. an interruption).
+            if !tracking && modeHoldActive {
+                modeHoldActive = false
+                heldDialRotation = nil
+                showModeDial = false
+                suppressModeTapUntil = Date().addingTimeInterval(0.4)
+            }
+        }
         .onChange(of: picked) { _, item in
             guard let item else { return }
             Task { @MainActor in
@@ -1223,6 +1274,7 @@ struct ScanFlow: View {
             if pages.isEmpty || !draftStripVisible { focalLengthControl }
             HStack(alignment: .center) {
                 Button {
+                    guard Date() > suppressModeTapUntil, !modeHoldActive else { return }
                     withAnimation(.easeInOut(duration: 0.2)) { showModeDial.toggle() }
                 } label: {
                     Image(systemName: captureMode.symbol)
@@ -1232,6 +1284,41 @@ struct ScanFlow: View {
                         .background(.white.opacity(0.12), in: Circle())
                 }
                 .accessibilityLabel(AppLanguage.text("scan.mode") + ": " + captureMode.title)
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.25, maximumDistance: 44)
+                        .sequenced(before: DragGesture(minimumDistance: 0))
+                        .updating($modeGestureTracking) { _, tracking, _ in tracking = true }
+                        .onChanged { phase in
+                            switch phase {
+                            case .second(true, let drag):
+                                if !modeHoldActive {
+                                    heldModeIndex = captureMode.rawValue
+                                    modeHoldActive = true
+                                    showModeDial = true
+                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                }
+                                suppressModeTapUntil = Date().addingTimeInterval(0.5)
+                                let distance = drag?.translation.width ?? 0
+                                let rotation = min(35, max(-35, -CGFloat(heldModeIndex - 1) * 35 + distance / 2))
+                                heldDialRotation = rotation
+                                let index = min(2, max(0, Int((1 - rotation / 35).rounded())))
+                                if captureMode.rawValue != index {
+                                    captureModeBinding.wrappedValue = ScanCaptureMode(rawValue: index) ?? .document
+                                    UISelectionFeedbackGenerator().selectionChanged()
+                                }
+                            default: break
+                            }
+                        }
+                        .onEnded { _ in
+                            guard modeHoldActive else { return }
+                            suppressModeTapUntil = Date().addingTimeInterval(0.4)
+                            modeHoldActive = false
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                heldDialRotation = nil
+                                showModeDial = false
+                            }
+                        }
+                )
                 Spacer()
                 Button { camera.shoot() } label: {
                     Circle().stroke(.white, lineWidth: 4).frame(width: 72, height: 72)
@@ -1252,10 +1339,11 @@ struct ScanFlow: View {
                 ZStack(alignment: .bottom) {
                     Color.black.opacity(0.12).contentShape(Rectangle())
                         .onTapGesture { withAnimation { showModeDial = false } }
-                    ScanModeDial(selection: captureModeBinding, close: { withAnimation { showModeDial = false } })
+                    ScanModeDial(selection: captureModeBinding, heldRotation: heldDialRotation, close: { withAnimation { showModeDial = false } })
                         .padding(.horizontal, 8)
                         .padding(.bottom, 152)
                 }
+                .allowsHitTesting(!modeHoldActive)
                 .transition(.opacity)
             }
         }
@@ -1312,7 +1400,7 @@ struct ScanFlow: View {
                 }.disabled(pages.isEmpty)
                 captureTool(AppLanguage.text("rotate"), "rotate.right") { Task { await rotateLastDraft() } }
                     .disabled(pages.isEmpty)
-                captureTool(AppLanguage.text("duplicate"), "plus.square.on.square") { Task { await duplicateCapture() } }
+                captureTool(AppLanguage.text("rotate.left"), "rotate.left") { Task { await rotateLastDraft(clockwise: false) } }
                     .disabled(pages.isEmpty)
                 captureTool(AppLanguage.text("delete"), "trash") { draftDeleteConfirmation = true }
                     .foregroundStyle(.red).disabled(pages.isEmpty)
@@ -1407,7 +1495,7 @@ struct ScanFlow: View {
     }
 
     @MainActor
-    private func rotateLastDraft() async {
+    private func rotateLastDraft(clockwise: Bool = true) async {
         guard !busy, let url = pages.last else { return }
         busy = true
         camera.stop()
@@ -1415,28 +1503,11 @@ struct ScanFlow: View {
         let mode = book
         let ok = await runInBackground { () -> Bool in
             guard var page = DraftPageStore.load(url, defaultBook: mode) else { return false }
-            page.turns += 1
+            page.turns = (page.turns + (clockwise ? 1 : 3)) % 4
             return DraftPageStore.save(page, to: url)
         }
         if !ok { failed = true }
         draftRevision &+= 1
-    }
-
-    @MainActor
-    private func duplicateCapture() async {
-        guard !busy else { return }
-        let wasReviewing = current != nil
-        if wasReviewing, !(await keep(clearCurrent: false)) { return }
-        guard let source = editingDraft ?? pages.last else { return }
-        let target = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
-        do {
-            try DraftPageStore.duplicate(source, to: target)
-            let index = pages.firstIndex(of: source) ?? pages.count - 1
-            pages.insert(target, at: index + 1)
-            persistDraftOrder(pages)
-            if wasReviewing { await loadDraft(target) }
-            else { camera.start() }
-        } catch { failed = true }
     }
 
     private func deleteDraftPage() {
@@ -1551,6 +1622,7 @@ struct Editor: View {
     @State private var cropping = true
     @State private var result: UIImage?
     @State private var version = 0
+    @State private var previewTask: Task<Void, Never>?
     @State private var dragStart: [CGPoint]?
 
     private var curvedBinding: Binding<Bool> {
@@ -1639,6 +1711,11 @@ struct Editor: View {
                         cropping = false
                         refresh()
                     }
+                    tool(AppLanguage.text("rotate.left"), "rotate.left") {
+                        page.turns = (page.turns + 3) % 4
+                        cropping = false
+                        refresh()
+                    }
                     if let duplicatePage { tool(AppLanguage.text("duplicate"), "plus.square.on.square", duplicatePage) }
                     if let deletePage {
                         tool(AppLanguage.text("delete"), "trash", deletePage).foregroundStyle(.red)
@@ -1657,7 +1734,13 @@ struct Editor: View {
             .controlSize(.large)
             .padding()
         }
+        .onDisappear {
+            previewTask?.cancel()
+            version += 1
+            result = nil
+        }
         .onChange(of: pageEditIdentity) { _, _ in
+            previewTask?.cancel()
             version += 1
             result = nil
             dragStart = nil
@@ -1800,13 +1883,25 @@ struct Editor: View {
     }
 
     func refresh() {
+        previewTask?.cancel()
         version += 1
         result = nil
         guard !cropping else { return }
         let wanted = version, snapshot = page
-        Task { @MainActor in
-            let image = await runInBackground { snapshot.render() }
-            if wanted == version { result = image }
+        previewTask = Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
+            guard !Task.isCancelled else { return }
+            let image = await runDisposableImageWork { () -> UIImage in
+                var preview = snapshot
+                let pixels = max(snapshot.image.size.width * snapshot.image.scale,
+                                 snapshot.image.size.height * snapshot.image.scale)
+                if pixels > 1600,
+                   let small = snapshot.image.preparingThumbnail(of: CGSize(width: 1600, height: 1600)) {
+                    preview.image = small
+                }
+                return preview.render()
+            }
+            if !Task.isCancelled, wanted == version { result = image }
         }
     }
 }
@@ -1830,8 +1925,6 @@ struct HomeView: View {
     @State private var selecting = false
     @State private var selected: Set<URL> = []
     @State private var deletingSelected = false
-    @State private var compressionTarget: URL?
-    @State private var compressionChoice = false
     @State private var fileError: String?
     @State private var rowFrames: [URL: CGRect] = [:]
     @State private var sweepAnchor: Int?
@@ -1943,19 +2036,6 @@ struct HomeView: View {
                 }
             } message: { url in
                 Text(url.lastPathComponent)
-            }
-            .alert(AppLanguage.text("compress.choose"), isPresented: $compressionChoice) {
-                Button(AppLanguage.text("compress.strong")) {
-                    if let url = compressionTarget { compress(url, lossless: false) }
-                    compressionTarget = nil
-                }
-                Button(AppLanguage.text("compress.lossless")) {
-                    if let url = compressionTarget { compress(url, lossless: true) }
-                    compressionTarget = nil
-                }
-                Button(AppLanguage.text("cancel"), role: .cancel) { compressionTarget = nil }
-            } message: {
-                Text(AppLanguage.text("compress.explain"))
             }
             .alert(AppLanguage.text("app.name"), isPresented: fileErrorAlertBinding) {
                 Button("OK", role: .cancel) {}
@@ -2226,12 +2306,12 @@ struct HomeView: View {
         }
     }
 
-    func compress(_ url: URL, lossless: Bool) {
+    func compress(_ url: URL) {
         guard !working else { return }
         working = true
         let destination = freeURL(url.deletingPathExtension().lastPathComponent + " (\(AppLanguage.text("f.compressed")))")
         Task { @MainActor in
-            let result = await runInBackground { lossless ? optimizePDFLosslessly(url, to: destination) : compressPDF(url, to: destination) }
+            let result = await runInBackground { compressPDF(url, to: destination) }
             working = false
             reload()
             fileError = result
@@ -2251,9 +2331,7 @@ struct HomeView: View {
             Menu {
                 Button { opened = url } label: { Label(AppLanguage.text("open"), systemImage: "doc.text") }
                 Button {
-                    guard !working else { return }
-                    compressionTarget = url
-                    compressionChoice = true
+                    compress(url)
                 } label: { Label(AppLanguage.text("compress.action"), systemImage: "arrow.down.doc") }
                 ShareLink(item: url) { Label(AppLanguage.text("share.action"), systemImage: "square.and.arrow.up") }
                 Button {
@@ -2300,7 +2378,12 @@ struct HomeView: View {
     }
 }
 
-let thumbnails = NSCache<NSString, UIImage>()
+let thumbnails: NSCache<NSString, UIImage> = {
+    let cache = NSCache<NSString, UIImage>()
+    cache.countLimit = 80
+    cache.totalCostLimit = 16 * 1024 * 1024
+    return cache
+}()
 
 struct Thumbnail: View {
     let url: URL
@@ -2324,10 +2407,13 @@ struct Thumbnail: View {
                 return
             }
             let source = url
-            let made = await runInBackground {
+            guard let made = await runDisposableImageWork({
                 PDFDocument(url: source)?.page(at: 0)?.thumbnail(of: CGSize(width: 180, height: 240), for: .mediaBox)
+            }), !Task.isCancelled else { return }
+            if let made {
+                let cost = (made.cgImage?.bytesPerRow ?? 0) * (made.cgImage?.height ?? 0)
+                thumbnails.setObject(made, forKey: cacheKey, cost: cost)
             }
-            if let made { thumbnails.setObject(made, forKey: cacheKey) }
             image = made
         }
     }
@@ -2691,6 +2777,9 @@ struct DocumentView: View {
                 editorButton(AppLanguage.text("rotate"), "rotate.right") {
                     if let page = holder.view.currentPage { rotate(page) }
                 }
+                editorButton(AppLanguage.text("rotate.left"), "rotate.left") {
+                    if let page = holder.view.currentPage { rotate(page, clockwise: false) }
+                }
                 editorButton(AppLanguage.text("duplicate"), "plus.square.on.square") { duplicateCurrentPage() }
                 editorButton(AppLanguage.text("merge"), "doc.on.doc") { showMergePicker = true }
                 editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
@@ -2828,8 +2917,8 @@ struct DocumentView: View {
         editing = EditTarget(source: page, edit: editable, number: doc.index(for: page) + 1)
     }
 
-    func rotate(_ page: PDFPage) {
-        page.rotation = (page.rotation + 90) % 360
+    func rotate(_ page: PDFPage, clockwise: Bool = true) {
+        page.rotation = (page.rotation + (clockwise ? 90 : 270)) % 360
         save()
         holder.view.go(to: page)
         holder.view.fit()
@@ -3536,35 +3625,6 @@ func indexedText(_ url: URL) -> String {
     return result
 }
 
-/// Structural rewrite only. Never renders pages or recompresses their images.
-/// PDFKit cannot guarantee a smaller result; keep the original if there is no gain.
-func optimizePDFLosslessly(_ url: URL, to destination: URL) -> String {
-    let failure = AppLanguage.text("compress.fail")
-    guard let document = PDFDocument(url: url), !document.isEncrypted,
-          !document.isLocked, document.pageCount > 0 else { return failure }
-    // Rewriting invalidates digital signatures. Do not process signature widgets.
-    for index in 0..<document.pageCount {
-        guard let page = document.page(at: index) else { return failure }
-        if page.annotations.contains(where: { $0.widgetFieldType == .signature }) { return failure }
-    }
-    guard let original = try? Data(contentsOf: url),
-          let candidate = document.dataRepresentation(),
-          let check = PDFDocument(data: candidate), check.pageCount == document.pageCount else { return failure }
-    for index in 0..<document.pageCount {
-        guard let before = document.page(at: index), let after = check.page(at: index),
-              before.bounds(for: .mediaBox) == after.bounds(for: .mediaBox),
-              before.bounds(for: .cropBox) == after.bounds(for: .cropBox),
-              before.rotation == after.rotation,
-              before.string == after.string,
-              before.annotations.count == after.annotations.count else { return failure }
-    }
-    guard candidate.count < original.count else { return AppLanguage.text("compress.small") }
-    do { try candidate.write(to: destination, options: .atomic) }
-    catch { return failure }
-    let format = { (n: Int) in ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file) }
-    return AppLanguage.format("compress.ok", format(original.count), format(candidate.count))
-}
-
 /// Пересобирает страницы в JPEG (~144 dpi). Возвращает сообщение для пользователя.
 func compressPDF(_ url: URL, to destination: URL) -> String {
     let failure = AppLanguage.text("compress.fail")
@@ -3577,6 +3637,8 @@ func compressPDF(_ url: URL, to destination: URL) -> String {
                 autoreleasepool {
                     guard let page = document.page(at: index) else { return }
                     let box = page.bounds(for: .mediaBox)
+                    guard box.width.isFinite, box.height.isFinite,
+                          box.width > 0, box.height > 0 else { return }
                     let turned = page.rotation % 180 != 0
                     let size = turned ? CGSize(width: box.height, height: box.width) : box.size
                     let scale = 1684 / max(size.width, size.height, 1)
@@ -3898,9 +3960,11 @@ struct PageThumbnail: View {
         .frame(width: 78, height: 104)
         .task(id: rotation) {
             let target = page
-            image = await runInBackground {
+            let made = await runDisposableImageWork {
                 target.thumbnail(of: CGSize(width: 156, height: 208), for: .mediaBox)
             }
+            guard !Task.isCancelled else { return }
+            image = made
         }
     }
 }
@@ -3938,10 +4002,10 @@ struct DraftThumbnail: View {
             else { RoundedRectangle(cornerRadius: 4).fill(.gray.opacity(0.2)).overlay { Image(systemName: "doc") } }
         }
         .task(id: url) {
-            let path = url.path
-            image = await runInBackground {
-                UIImage(contentsOfFile: path)?.preparingThumbnail(of: CGSize(width: 100, height: 140))
-            }
+            let target = url
+            guard let thumbnail = await runDisposableImageWork({ draftThumbnail(at: target) }),
+                  !Task.isCancelled else { return }
+            image = thumbnail
         }
     }
 }
@@ -4138,11 +4202,12 @@ private enum ScanCaptureMode: Int, CaseIterable {
 /// Camera-style arc. Drag the scale sideways or tap an option; no standard menu sheet.
 private struct ScanModeDial: View {
     @Binding var selection: ScanCaptureMode
+    var heldRotation: CGFloat? = nil
     let close: () -> Void
     @State private var dragOrigin: CGFloat?
     @State private var dragMode = 0
     @State private var dialRotation: CGFloat?
-    private var angle: CGFloat { dialRotation ?? (-CGFloat(selection.rawValue - 1) * 35) }
+    private var angle: CGFloat { heldRotation ?? dialRotation ?? (-CGFloat(selection.rawValue - 1) * 35) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -4213,8 +4278,13 @@ private struct ScanModeDial: View {
             Text(AppLanguage.text("scan.mode.drag")).font(.caption2).foregroundStyle(.secondary).padding(.bottom, 10)
         }
         .frame(height: 214)
-        .background(Color.black.opacity(0.94), in: RoundedRectangle(cornerRadius: 26))
-        .overlay(RoundedRectangle(cornerRadius: 26).stroke(Color.white.opacity(0.15)))
+        .background {
+            GeometryReader { geometry in
+                Circle().fill(Color.black.opacity(0.82))
+                    .frame(width: geometry.size.width * 1.24, height: geometry.size.width * 1.24)
+                    .position(x: geometry.size.width / 2, y: geometry.size.width * 0.62 + 58)
+            }.clipped()
+        }
     }
 }
 

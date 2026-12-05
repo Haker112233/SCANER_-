@@ -16,7 +16,11 @@ struct ScannerApp: App {
 }
 
 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-let ciContext = CIContext()
+let ciContext = CIContext(options: [
+    kCIContextUseSoftwareRenderer: false,
+    kCIContextHighQualityDownsample: true,
+    kCIContextCacheIntermediates: false
+])
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
 
 /// Тяжёлую работу уводим с главного потока, чтобы интерфейс не замирал.
@@ -156,18 +160,20 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
     }
     let segmentation = VNDetectDocumentSegmentationRequest()
     try? handler.perform([segmentation])
-    if let found = segmentation.results?.first, found.confidence > confidence {
+    // Под углом confidence часто ниже — даём сегментации больше шансов (она точнее прямоугольников).
+    if let found = segmentation.results?.first, found.confidence > max(0.25, confidence - 0.15) {
         let points = corners(found)
         if atCenter(points) { return points }
     }
     // нейросеть выбрала не тот лист: ищем все прямоугольники и берём тот, что в центре
+    // При сильном угле углы сильно отклоняются от 90° — tolerance до максимума 45°.
     let rectangles = VNDetectRectanglesRequest()
-    rectangles.maximumObservations = 12
-    rectangles.minimumSize = 0.2
-    rectangles.minimumAspectRatio = 0.3
-    rectangles.maximumAspectRatio = 1
-    rectangles.quadratureTolerance = 30
-    rectangles.minimumConfidence = 0.5
+    rectangles.maximumObservations = 16
+    rectangles.minimumSize = 0.12
+    rectangles.minimumAspectRatio = 0.25
+    rectangles.maximumAspectRatio = 1.0
+    rectangles.quadratureTolerance = 45
+    rectangles.minimumConfidence = 0.25
     try? handler.perform([rectangles])
     func area(_ r: VNRectangleObservation) -> CGFloat { r.boundingBox.width * r.boundingBox.height }
     return (rectangles.results ?? [])
@@ -176,20 +182,84 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
         .map { corners($0) }
 }
 
+/// Режим «Книга»: ищем тень корешка внутри рамки и обрезаем по ней, оставляя страницу в центре кадра.
+/// side: сторона, где оказался корешок (1 правая, 3 левая), nil — корешок не найден.
+func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: Int?) {
+    let width = 600, height = max(1, 600 * cg.height / max(1, cg.width))
+    var gray = [UInt8](repeating: 0, count: width * height)
+    gray.withUnsafeMutableBytes { buffer in
+        if let context = CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                                   bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) {
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+    func lerp(_ a: CGPoint, _ b: CGPoint, _ t: CGFloat) -> CGPoint {
+        CGPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)
+    }
+    // выпрямленная сетка внутри рамки
+    let columns = 300, rows = 80
+    var grid = [Int](repeating: 0, count: columns * rows)
+    for r in 0..<rows {
+        let v: CGFloat = 0.04 + 0.92 * CGFloat(r) / CGFloat(rows - 1)
+        let left = lerp(quad[0], quad[3], v)
+        let right = lerp(quad[1], quad[2], v)
+        for c in 0..<columns {
+            let p = lerp(left, right, CGFloat(c) / CGFloat(columns - 1))
+            let x = min(width - 1, max(0, Int(p.x * CGFloat(width))))
+            let y = min(height - 1, max(0, Int(p.y * CGFloat(height))))
+            grid[r * columns + c] = Int(gray[y * width + x])
+        }
+    }
+    // убираем тонкие тёмные линии таблиц и буквы, широкая тень корешка остаётся
+    var smooth = grid
+    for r in 0..<rows {
+        for c in 0..<columns {
+            var brightest = 0
+            for k in max(0, c - 4)...min(columns - 1, c + 4) {
+                brightest = max(brightest, grid[r * columns + k])
+            }
+            smooth[r * columns + c] = brightest
+        }
+    }
+    var bestScore = 10 // минимальный провал яркости, иначе это не корешок
+    var best: (top: CGFloat, bottom: CGFloat)?
+    var dips = [Int](repeating: 0, count: rows)
+    for c in 24..<276 {
+        for slant in stride(from: -18, through: 18, by: 2) {
+            for r in 0..<rows {
+                let shift: Double = Double(slant) * (Double(r) / Double(rows - 1) - 0.5)
+                let x = min(columns - 1, max(0, Int((Double(c) + shift).rounded())))
+                let row = r * columns
+                let before = smooth[row + max(0, x - 18)]
+                let after = smooth[row + min(columns - 1, x + 18)]
+                dips[r] = min(before, after) - smooth[row + x]
+            }
+            // провал должен тянуться минимум по 65% высоты листа
+            let score = dips.sorted()[rows * 35 / 100]
+            if score > bestScore {
+                bestScore = score
+                best = (CGFloat(c - slant / 2) / CGFloat(columns - 1), CGFloat(c + slant / 2) / CGFloat(columns - 1))
+            }
+        }
+    }
+    guard let line = best else { return (quad, nil) }
+    let top = lerp(quad[0], quad[1], min(1, max(0, line.top)))
+    let bottom = lerp(quad[3], quad[2], min(1, max(0, line.bottom)))
+    let t = abs(bottom.y - top.y) > 0.001 ? (0.5 - top.y) / (bottom.y - top.y) : 0.5
+    let gutterX = lerp(top, bottom, min(1, max(0, t))).x
+    if gutterX > 0.5 { return ([quad[0], top, bottom, quad[3]], 1) }
+    return ([top, quad[1], quad[2], bottom], 3)
+}
+
 func upright(_ img: UIImage) -> UIImage {
-    let longestSide = max(img.size.width, img.size.height)
-    guard longestSide > 0 else { return img }
-    // Сохраняем больше деталей для текста: старый лимит 4800 px уменьшал фото до обработки.
-    let scale = min(1, 6000 / longestSide)
-    let size = CGSize(width: (img.size.width * scale).rounded(), height: (img.size.height * scale).rounded())
+    // Больше пикселей: при сильном угле после perspectiveCorrection детали не теряются.
+    let k = min(1, 6400 / max(img.size.width, img.size.height))
+    let size = CGSize(width: img.size.width * k, height: img.size.height * k)
     let format = UIGraphicsImageRendererFormat()
     format.scale = 1
     format.opaque = true
-    return UIGraphicsImageRenderer(size: size, format: format).image { context in
-        UIColor.white.setFill()
-        context.fill(CGRect(origin: .zero, size: size))
-        img.draw(in: CGRect(origin: .zero, size: size))
-    }
+    return UIGraphicsImageRenderer(size: size, format: format).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
 }
 
 enum ScanFilter: Int, CaseIterable {
@@ -225,15 +295,17 @@ struct Page {
     }
 
     init(_ source: UIImage) {
-        // Оставляем кадр камеры в полном исходном разрешении; уменьшенная копия нужна лишь для Vision.
-        image = source
-        let detectionImage = upright(source)
+        image = upright(source)
         var detected: [CGPoint]?
-        if let cg = detectionImage.cgImage {
-            detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.5)
-        }
+        if let cg = image.cgImage { detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.4) }
         quad = detected ?? fullQuad
-        if UserDefaults.standard.bool(forKey: "book"), quad != fullQuad { autoBend() }
+        if UserDefaults.standard.bool(forKey: "book") && detected != nil, let cg = image.cgImage {
+            let trimmed = trimAtGutter(quad, in: cg)
+            quad = trimmed.quad
+            autoBend()
+            // сторона по корешку всегда прямая и стоит точно на нём
+            if let side = trimmed.side { bends[side] = .zero }
+        }
     }
 
     // режим «Книга»: ищем, где реально проходит край листа, и гнём рамку по нему
@@ -317,7 +389,8 @@ struct Page {
         }
         let size = CGSize(width: ((length(0) + length(2)) / 2).rounded(), height: ((length(1) + length(3)) / 2).rounded())
         if size.width < 10 || size.height < 10 { return nil }
-        let cols = 24, rows = 32
+        // Более мелкая сетка + большее перекрытие → меньше швов и мягкости на изгибах.
+        let cols = 32, rows = 40
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -339,8 +412,8 @@ struct Page {
                     autoreleasepool {
                     if let out = fix.outputImage, let cell = ciContext.createCGImage(out, from: out.extent) {
                         UIImage(cgImage: cell).draw(in: CGRect(x: u0 * size.width, y: v0 * size.height,
-                                                               width: size.width / CGFloat(cols) + 0.7,
-                                                               height: size.height / CGFloat(rows) + 0.7))
+                                                               width: size.width / CGFloat(cols) + 1.1,
+                                                               height: size.height / CGFloat(rows) + 1.1))
                     }
                     }
                 }
@@ -352,48 +425,67 @@ struct Page {
     func render() -> UIImage {
         guard let cg = image.cgImage else { return image }
         let input = CIImage(cgImage: cg)
-        let width = input.extent.width
-        let height = input.extent.height
-        let points = quad.map { CGPoint(x: $0.x * width, y: (1 - $0.y) * height) }
+        let w = input.extent.width, h = input.extent.height
+        let p = quad.map { CGPoint(x: $0.x * w, y: (1 - $0.y) * h) }
 
-        let correction = CIFilter.perspectiveCorrection()
-        correction.inputImage = input
-        correction.topLeft = points[0]
-        correction.topRight = points[1]
-        correction.bottomRight = points[2]
-        correction.bottomLeft = points[3]
-        var output = correction.outputImage ?? input
-
-        if bends.contains(where: { $0 != .zero }), let flattened = flatten(input) {
-            output = flattened
+        // Насколько сильная перспектива: чем больше перекос, тем сильнее потом дотачиваем резкость.
+        let edgeLens: [CGFloat] = (0..<4).map { i in
+            let a = p[Page.edges[i].0], b = p[Page.edges[i].1]
+            return hypot(b.x - a.x, b.y - a.y)
         }
+        let avgW = (edgeLens[0] + edgeLens[2]) / 2
+        let avgH = (edgeLens[1] + edgeLens[3]) / 2
+        let skew = max(avgW, avgH) / max(1, min(avgW, avgH)) // 1 = ровный, >1.3 — сильный угол
+
+        let fix = CIFilter.perspectiveCorrection()
+        fix.inputImage = input
+        fix.topLeft = p[0]
+        fix.topRight = p[1]
+        fix.bottomRight = p[2]
+        fix.bottomLeft = p[3]
+        var out = fix.outputImage ?? input
+        if bends.contains(where: { $0 != .zero }), let flat = flatten(input) { out = flat }
+
         if filter != .original {
-            let enhancer = CIFilter.documentEnhancer()
-            enhancer.inputImage = output
-            enhancer.amount = 0.7
-            output = enhancer.outputImage ?? output
+            let f = CIFilter.documentEnhancer()
+            f.inputImage = out
+            f.amount = 0.85
+            out = f.outputImage ?? out
         }
         if filter == .gray || filter == .blackWhite {
-            let monochrome = CIFilter.photoEffectMono()
-            monochrome.inputImage = output
-            output = monochrome.outputImage ?? output
+            let mono = CIFilter.photoEffectMono()
+            mono.inputImage = out
+            out = mono.outputImage ?? out
         }
+
+        // Резкость выше, особенно после сильного выпрямления (там теряются высокие частоты).
+        let baseSharp: Float = sharpen ? 0.85 : 0
+        let skewFactor = Float(max(0, min(0.45, (Double(skew) - 1.15) * 0.6)))
+        let extra: Float = sharpen ? skewFactor : 0
+        let sharp = CIFilter.sharpenLuminance()
+        sharp.inputImage = out
+        sharp.sharpness = baseSharp + extra
+        out = sharp.outputImage?.cropped(to: out.extent) ?? out
+
+        // Лёгкий unsharp mask дополнительно поднимает контраст букв после perspective warp.
         if sharpen {
-            let sharpener = CIFilter.sharpenLuminance()
-            sharpener.inputImage = output
-            sharpener.sharpness = 0.35
-            output = sharpener.outputImage?.cropped(to: output.extent) ?? output
+            let unsharp = CIFilter.unsharpMask()
+            unsharp.inputImage = out
+            unsharp.radius = 1.6
+            unsharp.intensity = 0.45 + extra * 0.4
+            out = unsharp.outputImage?.cropped(to: out.extent) ?? out
         }
+
         if filter == .blackWhite {
             let threshold = CIFilter.colorThreshold()
-            threshold.inputImage = output
+            threshold.inputImage = out
             threshold.threshold = 0.55
-            output = threshold.outputImage?.cropped(to: output.extent) ?? output
+            out = threshold.outputImage?.cropped(to: out.extent) ?? out
         }
-        let orientations: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
-        output = output.oriented(orientations[turns % 4])
-        guard let result = ciContext.createCGImage(output, from: output.extent) else { return image }
-        return UIImage(cgImage: result, scale: image.scale, orientation: .up)
+        let sides: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
+        out = out.oriented(sides[turns % 4])
+        guard let result = ciContext.createCGImage(out, from: out.extent) else { return image }
+        return UIImage(cgImage: result)
     }
 }
 
@@ -505,7 +597,13 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
-        let found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
+        var found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
+        if let points = found, UserDefaults.standard.bool(forKey: "book") {
+            let frame = CIImage(cvPixelBuffer: buffer)
+            if let cg = ciContext.createCGImage(frame, from: frame.extent) {
+                found = trimAtGutter(points, in: cg).quad
+            }
+        }
         if let found, last.count == 4, zip(found, last).allSatisfy({ hypot($0.x - $1.x, $0.y - $1.y) < 0.02 }) {
             stable += 1
         } else {
@@ -615,25 +713,11 @@ struct ScanFlow: View {
     @AppStorage("textLayer") private var textLayer = false
     @AppStorage("book") private var book = false
 
-    private var zoomBinding: Binding<CGFloat> {
-        Binding(
-            get: { camera.zoom },
-            set: { camera.setZoom($0) }
-        )
-    }
-
-    private func pageBinding(fallback page: Page) -> Binding<Page> {
-        Binding(
-            get: { current ?? page },
-            set: { current = $0 }
-        )
-    }
-
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let page = current {
-                Editor(page: pageBinding(fallback: page),
+                Editor(page: Binding(get: { current ?? page }, set: { current = $0 }),
                        count: pages.count + 1,
                        retake: { current = nil; camera.start() },
                        next: { Task { if await keep() { camera.start() } } },
@@ -719,7 +803,7 @@ struct ScanFlow: View {
                     }
                 }
             if camera.denied { Text("Разреши камеру в Настройках айфона") }
-            Picker("Зум", selection: zoomBinding) {
+            Picker("Зум", selection: Binding(get: { camera.zoom }, set: { camera.setZoom($0) })) {
                 Text("1×").tag(CGFloat(1))
                 Text("2×").tag(CGFloat(2))
                 Text("3×").tag(CGFloat(3))
@@ -832,18 +916,6 @@ struct Editor: View {
     @State private var version = 0
     @State private var dragStart: [CGPoint]?
 
-    private var curvedBinding: Binding<Bool> {
-        Binding(
-            get: { page.curved },
-            set: { isCurved in
-                page.curved = isCurved
-                if !isCurved {
-                    page.bends = [CGPoint](repeating: .zero, count: 4)
-                }
-            }
-        )
-    }
-
     var body: some View {
         VStack {
             HStack {
@@ -889,7 +961,10 @@ struct Editor: View {
                 }
             }
             if cropping {
-                Picker("Стороны", selection: curvedBinding) {
+                Picker("Стороны", selection: Binding(get: { page.curved }, set: { value in
+                    page.curved = value
+                    if !value { page.bends = [CGPoint](repeating: .zero, count: 4) }
+                })) {
                     Text("Прямые").tag(false)
                     Text("Дуга (книга)").tag(true)
                 }
@@ -1041,14 +1116,6 @@ struct HomeView: View {
         }
     }
 
-    // Разбиваем большой List на отдельные view-builder узлы для надёжной компиляции SwiftUI.
-    @ViewBuilder
-    private var documentRows: some View {
-        ForEach(shown, id: \.self) { url in
-            row(url)
-        }
-    }
-
     /// Читает текст документов, пока открыт поиск. Результат кэшируется на диске.
     @MainActor
     func buildIndex() async {
@@ -1070,7 +1137,7 @@ struct HomeView: View {
         NavigationStack {
             List {
                 if indexing { ProgressView("Читаю документы…") }
-                documentRows
+                ForEach(shown, id: \.self) { url in row(url) }
             }
             .navigationTitle("ScanPro")
             .toolbar {
@@ -1131,7 +1198,7 @@ struct HomeView: View {
                 Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
             }
             .confirmationDialog("Удалить документ?",
-                                isPresented: deleteAlertBinding,
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
                                 titleVisibility: .visible,
                                 presenting: deleting) { url in
                 Button("Удалить", role: .destructive) {
@@ -1142,8 +1209,8 @@ struct HomeView: View {
             } message: { url in
                 Text(url.lastPathComponent)
             }
-            .alert("ScanPro", isPresented: fileErrorAlertBinding) {
-                Button("ОК", role: .cancel) { fileError = nil }
+            .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+                Button("ОК", role: .cancel) {}
             } message: {
                 Text(fileError ?? "")
             }
@@ -1156,13 +1223,15 @@ struct HomeView: View {
             }
             .navigationDestination(item: $opened) { url in DocumentView(url: url) }
             .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
-            .alert("Переименовать", isPresented: renameAlertBinding) {
+            .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Название", text: $name)
-                Button("Сохранить", action: rename)
-                Button("Отмена", role: .cancel) { renaming = nil }
+                Button("Сохранить") { rename() }
+                Button("Отмена", role: .cancel) {}
             }
             .onAppear(perform: reload)
-            .onChange(of: opened, perform: openedChanged)
+            .onChange(of: opened) { _, value in
+                if value == nil { reload() }
+            }
         }
     }
 
@@ -1349,38 +1418,6 @@ struct HomeView: View {
         }
     }
 
-    private var renameAlertBinding: Binding<Bool> {
-        Binding(
-            get: { renaming != nil },
-            set: { isPresented in
-                if !isPresented { renaming = nil }
-            }
-        )
-    }
-
-    private var deleteAlertBinding: Binding<Bool> {
-        Binding(
-            get: { deleting != nil },
-            set: { isPresented in
-                if !isPresented { deleting = nil }
-            }
-        )
-    }
-
-    private var fileErrorAlertBinding: Binding<Bool> {
-        Binding(
-            get: { fileError != nil },
-            set: { isPresented in
-                if !isPresented { fileError = nil }
-            }
-        )
-    }
-
-    private func openedChanged(_ value: URL?) {
-        guard value == nil else { return }
-        reload()
-    }
-
     func reload() {
         let all = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.contentModificationDateKey],
                                                                options: .skipsHiddenFiles)) ?? []
@@ -1535,38 +1572,55 @@ struct DocumentView: View {
     @State private var showPages = false
     @State private var signing = false
     @State private var editing: EditTarget?
-    @State private var sidebar = true
+    @State private var sidebar = false
+    @Environment(\.dismiss) private var dismiss
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
 
-    private var noticeAlertBinding: Binding<Bool> {
-        Binding(
-            get: { notice != nil },
-            set: { isPresented in
-                if !isPresented { notice = nil }
-            }
-        )
-    }
-
     // вынесено отдельно, чтобы компилятору было легче проверять типы
     var content: some View {
-        HStack(spacing: 0) {
+        ZStack(alignment: .leading) {
+            PDFScreen(holder: holder)
             if sidebar && pageList.count > 1 {
+                Color.black.opacity(0.35)
+                    .onTapGesture { sidebar = false }
                 PageSidebar(pages: pageList,
                             open: { holder.view.go(to: $0) },
                             reorder: { reorder($0) })
-                    .frame(width: 96)
-                Divider()
+                    .frame(width: 110)
+                    .background(Color(.systemBackground))
+                    .simultaneousGesture(DragGesture(minimumDistance: 25).onEnded { value in
+                        if value.translation.width < -40 { sidebar = false }
+                    })
+                    .transition(.move(edge: .leading))
+            } else if pageList.count > 1 {
+                // полоска у левого края: свайп вправо вытаскивает панель
+                Color.clear
+                    .frame(width: 28)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Color.mint.opacity(0.7)).frame(width: 5, height: 56)
+                    }
+                    .onTapGesture { sidebar = true }
+                    .gesture(DragGesture(minimumDistance: 10).onEnded { value in
+                        if value.translation.width > 30 { sidebar = true }
+                    })
             }
-            PDFScreen(holder: holder)
         }
+        .animation(.easeOut(duration: 0.2), value: sidebar)
     }
 
     var body: some View {
         content
             .navigationTitle(url.deletingPathExtension().lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { dismiss() } label: { Label("Назад", systemImage: "chevron.left") }
+                        .disabled(working)
+                }
+                ToolbarItemGroup(placement: .topBarTrailing) {
                 Button { sidebar.toggle() } label: { Label("Лента страниц", systemImage: "sidebar.left") }
                 ShareLink(item: url)
                 Menu {
@@ -1586,6 +1640,7 @@ struct DocumentView: View {
                     }
                 } label: { Image(systemName: "slider.horizontal.3") }
                 PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .images) { Image(systemName: "plus") }
+                }
             }
             .disabled(working)
             .overlay { if working { ProgressView("Обрабатываю…") } }
@@ -1637,7 +1692,10 @@ struct DocumentView: View {
                 }
             }
             .alert("Не получилось сохранить изменения", isPresented: $failed) {}
-            .alert("ScanPro", isPresented: noticeAlertBinding) {
+            .alert("ScanPro", isPresented: Binding(
+                get: { notice != nil },
+                set: { if !$0 { notice = nil } }
+            )) {
                 Button("ОК", role: .cancel) { notice = nil }
             } message: {
                 Text(notice ?? "")

@@ -11,7 +11,7 @@ jobs:
           xcrun -sdk iphoneos swiftc -target arm64-apple-ios17.0 -parse-as-library App.swift -o Payload/Scanner.app/Scanner
           P=Payload/Scanner.app/Info.plist
           plutil -create xml1 $P
-          for kv in CFBundleExecutable:Scanner CFBundleIdentifier:com.example.myscanner CFBundleName:Scanner CFBundlePackageType:APPL CFBundleShortVersionString:1.0 CFBundleVersion:1 MinimumOSVersion:17.0 DTPlatformName:iphoneos; do
+          for kv in CFBundleExecutable:Scanner CFBundleIdentifier:com.example.myscanner CFBundleName:ScanPro CFBundleDisplayName:ScanPro CFBundlePackageType:APPL CFBundleShortVersionString:1.0 CFBundleVersion:1 MinimumOSVersion:17.0 DTPlatformName:iphoneos; do
             plutil -insert ${kv%%:*} -string "${kv#*:}" $P
           done
           plutil -insert NSCameraUsageDescription -string "Камера нужна для сканирования" $P
@@ -23,8 +23,8 @@ jobs:
           echo '{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > Assets.xcassets/AppIcon.appiconset/Contents.json
           xcrun actool Assets.xcassets --compile Payload/Scanner.app --platform iphoneos --target-device iphone --minimum-deployment-target 17.0 --app-icon AppIcon --output-partial-info-plist icon.plist
           /usr/libexec/PlistBuddy -c "Merge icon.plist" $P
-          zip -r Scanner.ipa Payload
+          zip -r ScanPro.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: ScaPro
+          name: ScanPro
           path: ScanPro.ipa

@@ -615,11 +615,25 @@ struct ScanFlow: View {
     @AppStorage("textLayer") private var textLayer = false
     @AppStorage("book") private var book = false
 
+    private var zoomBinding: Binding<CGFloat> {
+        Binding(
+            get: { camera.zoom },
+            set: { camera.setZoom($0) }
+        )
+    }
+
+    private func pageBinding(fallback page: Page) -> Binding<Page> {
+        Binding(
+            get: { current ?? page },
+            set: { current = $0 }
+        )
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
             if let page = current {
-                Editor(page: Binding(get: { current ?? page }, set: { current = $0 }),
+                Editor(page: pageBinding(fallback: page),
                        count: pages.count + 1,
                        retake: { current = nil; camera.start() },
                        next: { Task { if await keep() { camera.start() } } },
@@ -705,7 +719,7 @@ struct ScanFlow: View {
                     }
                 }
             if camera.denied { Text("Разреши камеру в Настройках айфона") }
-            Picker("Зум", selection: Binding(get: { camera.zoom }, set: { camera.setZoom($0) })) {
+            Picker("Зум", selection: zoomBinding) {
                 Text("1×").tag(CGFloat(1))
                 Text("2×").tag(CGFloat(2))
                 Text("3×").tag(CGFloat(3))
@@ -818,6 +832,18 @@ struct Editor: View {
     @State private var version = 0
     @State private var dragStart: [CGPoint]?
 
+    private var curvedBinding: Binding<Bool> {
+        Binding(
+            get: { page.curved },
+            set: { isCurved in
+                page.curved = isCurved
+                if !isCurved {
+                    page.bends = [CGPoint](repeating: .zero, count: 4)
+                }
+            }
+        )
+    }
+
     var body: some View {
         VStack {
             HStack {
@@ -863,10 +889,7 @@ struct Editor: View {
                 }
             }
             if cropping {
-                Picker("Стороны", selection: Binding(get: { page.curved }, set: { value in
-                    page.curved = value
-                    if !value { page.bends = [CGPoint](repeating: .zero, count: 4) }
-                })) {
+                Picker("Стороны", selection: curvedBinding) {
                     Text("Прямые").tag(false)
                     Text("Дуга (книга)").tag(true)
                 }
@@ -1108,7 +1131,7 @@ struct HomeView: View {
                 Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
             }
             .confirmationDialog("Удалить документ?",
-                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                isPresented: deleteAlertBinding,
                                 titleVisibility: .visible,
                                 presenting: deleting) { url in
                 Button("Удалить", role: .destructive) {
@@ -1119,8 +1142,8 @@ struct HomeView: View {
             } message: { url in
                 Text(url.lastPathComponent)
             }
-            .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
-                Button("ОК", role: .cancel) {}
+            .alert("ScanPro", isPresented: fileErrorAlertBinding) {
+                Button("ОК", role: .cancel) { fileError = nil }
             } message: {
                 Text(fileError ?? "")
             }
@@ -1133,10 +1156,10 @@ struct HomeView: View {
             }
             .navigationDestination(item: $opened) { url in DocumentView(url: url) }
             .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
-            .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            .alert("Переименовать", isPresented: renameAlertBinding) {
                 TextField("Название", text: $name)
-                Button("Сохранить") { rename() }
-                Button("Отмена", role: .cancel) {}
+                Button("Сохранить", action: rename)
+                Button("Отмена", role: .cancel) { renaming = nil }
             }
             .onAppear(perform: reload)
             .onChange(of: opened, perform: openedChanged)
@@ -1326,6 +1349,33 @@ struct HomeView: View {
         }
     }
 
+    private var renameAlertBinding: Binding<Bool> {
+        Binding(
+            get: { renaming != nil },
+            set: { isPresented in
+                if !isPresented { renaming = nil }
+            }
+        )
+    }
+
+    private var deleteAlertBinding: Binding<Bool> {
+        Binding(
+            get: { deleting != nil },
+            set: { isPresented in
+                if !isPresented { deleting = nil }
+            }
+        )
+    }
+
+    private var fileErrorAlertBinding: Binding<Bool> {
+        Binding(
+            get: { fileError != nil },
+            set: { isPresented in
+                if !isPresented { fileError = nil }
+            }
+        )
+    }
+
     private func openedChanged(_ value: URL?) {
         guard value == nil else { return }
         reload()
@@ -1489,6 +1539,15 @@ struct DocumentView: View {
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
 
+    private var noticeAlertBinding: Binding<Bool> {
+        Binding(
+            get: { notice != nil },
+            set: { isPresented in
+                if !isPresented { notice = nil }
+            }
+        )
+    }
+
     // вынесено отдельно, чтобы компилятору было легче проверять типы
     var content: some View {
         HStack(spacing: 0) {
@@ -1578,10 +1637,7 @@ struct DocumentView: View {
                 }
             }
             .alert("Не получилось сохранить изменения", isPresented: $failed) {}
-            .alert("ScanPro", isPresented: Binding(
-                get: { notice != nil },
-                set: { if !$0 { notice = nil } }
-            )) {
+            .alert("ScanPro", isPresented: noticeAlertBinding) {
                 Button("ОК", role: .cancel) { notice = nil }
             } message: {
                 Text(notice ?? "")

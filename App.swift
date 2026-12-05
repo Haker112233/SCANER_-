@@ -1391,13 +1391,6 @@ struct Editor: View {
     }
 }
 
-private struct FileRowFramesKey: PreferenceKey {
-    static var defaultValue: [URL: CGRect] = [:]
-    static func reduce(value: inout [URL: CGRect], nextValue: () -> [URL: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
 struct HomeView: View {
     @State private var files: [URL] = []
     @AppStorage("appLanguage") private var appLanguage = "ru"
@@ -1416,9 +1409,6 @@ struct HomeView: View {
     @State private var deleting: URL?
     @State private var selecting = false
     @State private var selected: Set<URL> = []
-    @State private var selectionDragTarget: Bool?
-    @State private var selectionDragVisited: Set<URL> = []
-    @State private var rowFrames: [URL: CGRect] = [:]
     @State private var deletingSelected = false
     @State private var fileError: String?
 
@@ -1489,7 +1479,7 @@ struct HomeView: View {
         homeList
             .navigationTitle(AppLanguage.text("app.name"))
             .toolbar { homeToolbar }
-            .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) { showSettings = false } }
+            .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
     }
 
     private var homeStage2: some View {
@@ -1593,37 +1583,8 @@ struct HomeView: View {
             if indexing { ProgressView(AppLanguage.text("read.docs")) }
             ForEach(shown, id: \.self) { url in
                 row(url)
-                    .background {
-                        GeometryReader { geometry in
-                            Color.clear.preference(key: FileRowFramesKey.self,
-                                                   value: [url: geometry.frame(in: .named("fileList"))])
-                        }
-                    }
             }
         }
-        .coordinateSpace(name: "fileList")
-        .onPreferenceChange(FileRowFramesKey.self) { rowFrames = $0 }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 8, coordinateSpace: .named("fileList"))
-                .onChanged { value in
-                    guard selecting, let url = rowFrames.first(where: { $0.value.contains(value.location) })?.key else { return }
-                    if selectionDragTarget == nil {
-                        selectionDragTarget = !selected.contains(url)
-                        selectionDragVisited = []
-                    }
-                    guard selectionDragVisited.insert(url).inserted,
-                          let shouldSelect = selectionDragTarget else { return }
-                    setSelected(url, to: shouldSelect)
-                }
-                .onEnded { _ in
-                    selectionDragTarget = nil
-                    selectionDragVisited.removeAll()
-                }
-        )
-    }
-
-    private func setSelected(_ url: URL, to value: Bool) {
-        if value { selected.insert(url) } else { selected.remove(url) }
     }
 
     @ToolbarContentBuilder
@@ -2004,6 +1965,7 @@ struct DocumentView: View {
     @State private var thumbnailsVisible = true
     @State private var selectedPages: Set<ObjectIdentifier> = []
     @State private var currentPageTick = 0
+    @State private var showOrder = false
     @State private var showMergePicker = false
     @State private var scanning = false
     @State private var pageList: [PDFPage] = []
@@ -2138,6 +2100,7 @@ struct DocumentView: View {
 
     private var documentStage5: some View {
         documentStage4
+            .sheet(isPresented: $showOrder) { orderSheet }
             .fileImporter(isPresented: $showMergePicker, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls): mergePDFs(urls)
@@ -2194,17 +2157,7 @@ struct DocumentView: View {
     @ToolbarContentBuilder
     private var documentToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) { homeButton }
-        ToolbarItem(placement: .principal) {
-            HStack(spacing: 12) {
-                titleButton
-                Button { recognize() } label: { Image(systemName: "text.viewfinder") }
-                    .disabled(working)
-                    .accessibilityLabel(AppLanguage.text("recognize"))
-                ShareLink(item: activeURL) { Image(systemName: "square.and.arrow.up") }
-                    .disabled(working)
-                    .accessibilityLabel(AppLanguage.text("export"))
-            }
-        }
+        ToolbarItem(placement: .principal) { titleButton }
     }
 
     private var homeButton: some View {
@@ -2224,6 +2177,13 @@ struct DocumentView: View {
         .accessibilityLabel(renameLabel)
     }
 
+    @ViewBuilder
+    private var orderSheet: some View {
+        if let document = holder.view.document {
+            PageOrganizer(document: document, apply: reorder)
+        }
+    }
+
     private var editorToolbar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 18) {
@@ -2235,11 +2195,16 @@ struct DocumentView: View {
                     if let page = holder.view.currentPage { rotate(page) }
                 }
                 editorButton(AppLanguage.text("duplicate"), "plus.square.on.square") { duplicateCurrentPage() }
+                editorButton(AppLanguage.text("move"), "arrow.left.arrow.right") {
+                    showOrder = true
+                }
                 editorButton(AppLanguage.text("delete"), "trash", destructive: true) {
                     if let page = holder.view.currentPage { requestDelete(page) }
                 }
                 editorButton(AppLanguage.text("merge"), "doc.on.doc") { showMergePicker = true }
                 editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
+                ShareLink(item: activeURL) { editorTool(AppLanguage.text("export"), "square.and.arrow.up") }
+                editorButton(AppLanguage.text("recognize"), "text.viewfinder") { recognize() }
                 editorButton(AppLanguage.text("find"), "magnifyingglass") { showSearch = true }
                 editorButton(AppLanguage.text("signature"), "signature") { signing = true }
             }
@@ -2665,13 +2630,6 @@ struct PageItem: Identifiable {
     let image: UIImage
 }
 
-private struct PageThumbFramesKey: PreferenceKey {
-    static var defaultValue: [ObjectIdentifier: CGRect] = [:]
-    static func reduce(value: inout [ObjectIdentifier: CGRect], nextValue: () -> [ObjectIdentifier: CGRect]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
-    }
-}
-
 /// Компактная горизонтальная лента страниц с выделением, удалением и перестановкой.
 struct PageFilmstrip: View {
     let pages: [PDFPage]
@@ -2684,30 +2642,9 @@ struct PageFilmstrip: View {
     let rotate: (PDFPage) -> Void
     let duplicate: (PDFPage) -> Void
     let deleteSelected: () -> Void
-    @State private var draggingID: ObjectIdentifier?
-    @State private var dragLocation: CGPoint = .zero
-    @State private var frames: [ObjectIdentifier: CGRect] = [:]
-    @State private var trashFrame: CGRect = .zero
 
     var body: some View {
         VStack(spacing: 8) {
-            if draggingID != nil {
-                HStack {
-                    Image(systemName: "arrow.left.and.right")
-                    Text(AppLanguage.text("page.order"))
-                    Spacer()
-                    Image(systemName: "trash.fill")
-                        .foregroundStyle(.white)
-                        .frame(width: 46, height: 38)
-                        .background(Color.red, in: RoundedRectangle(cornerRadius: 10))
-                        .background(GeometryReader { geo in
-                            Color.clear.onAppear { trashFrame = geo.frame(in: .global) }
-                                .onChange(of: geo.frame(in: .global)) { _, rect in trashFrame = rect }
-                        })
-                }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 16)
-            }
             if !selected.isEmpty {
                 HStack(spacing: 16) {
                     Text(String(format: AppLanguage.text("selected.count"), selected.count)).font(.caption.weight(.semibold))
@@ -2749,34 +2686,21 @@ struct PageFilmstrip: View {
                                     }
                                     .contentShape(Rectangle())
                                     .onTapGesture {
-                                        handleTap(identifier: identifier, index: index)
+                                        if !selected.isEmpty {
+                                            toggle(identifier)
+                                        } else {
+                                            open(index)
+                                        }
                                     }
-                                    .background(GeometryReader { geo in
-                                        Color.clear.preference(key: PageThumbFramesKey.self,
-                                                               value: [identifier: geo.frame(in: .global)])
-                                    })
-                                    .onLongPressGesture(minimumDuration: 0.35) {
-                                        beginPageDrag(identifier)
+                                    .onLongPressGesture(minimumDuration: 0.32) {
+                                        toggle(identifier)
                                     }
-                                    .simultaneousGesture(
-                                        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                                            .onChanged { value in
-                                                guard draggingID == identifier else { return }
-                                                dragLocation = value.location
-                                                if trashFrame.contains(value.location) { return }
-                                                guard let target = frames.first(where: { $0.key != identifier && $0.value.contains(value.location) })?.key,
-                                                      let targetPage = pages.first(where: { ObjectIdentifier($0) == target }),
-                                                      let sourceIndex = pages.firstIndex(where: { ObjectIdentifier($0) == identifier }),
-                                                      let targetIndex = pages.firstIndex(where: { ObjectIdentifier($0) == target }) else { return }
-                                                let midpoint = frames[target]?.midX ?? value.location.x
-                                                guard (targetIndex > sourceIndex && value.location.x > midpoint)
-                                                        || (targetIndex < sourceIndex && value.location.x < midpoint) else { return }
-                                                move(targetPage)
-                                            }
-                                            .onEnded { value in
-                                                finishPageDrag(identifier, page: page, at: value.location)
-                                            }
-                                    )
+                                    .contextMenu {
+                                        Button { open(index); edit(page) } label: { Label(AppLanguage.text("crop.page"), systemImage: "crop.rotate") }
+                                        Button { rotate(page) } label: { Label(AppLanguage.text("rotate"), systemImage: "rotate.right") }
+                                        Button { duplicate(page) } label: { Label(AppLanguage.text("duplicate"), systemImage: "plus.square.on.square") }
+                                        Button { delete(page) } label: { Label(AppLanguage.text("delete"), systemImage: "trash") }
+                                    }
                                 Text("\(index + 1)")
                                     .font(.caption2.monospacedDigit())
                                     .foregroundStyle(index == currentIndex ? Color.mint : Color.secondary)
@@ -2787,35 +2711,12 @@ struct PageFilmstrip: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 3)
                 }
-                .onPreferenceChange(PageThumbFramesKey.self) { frames = $0 }
                 .onChange(of: currentIndex) { _, index in
                     withAnimation(.easeOut(duration: 0.18)) { proxy.scrollTo(index, anchor: .center) }
                 }
             }
         }
 
-    }
-
-    private func beginPageDrag(_ identifier: ObjectIdentifier) {
-        guard selected.isEmpty else { return }
-        draggingID = identifier
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-    }
-
-    private func finishPageDrag(_ identifier: ObjectIdentifier, page: PDFPage, at location: CGPoint) {
-        guard draggingID == identifier else { return }
-        let shouldDelete = trashFrame.contains(location)
-        draggingID = nil
-        if shouldDelete { delete(page) }
-    }
-
-    private func handleTap(identifier: ObjectIdentifier, index: Int) {
-        guard draggingID == nil else { return }
-        guard selected.isEmpty else {
-            toggle(identifier)
-            return
-        }
-        open(index)
     }
 
     private func toggle(_ identifier: ObjectIdentifier) {
@@ -2899,7 +2800,6 @@ func authenticate() async -> Bool {
 /// Замок: при уходе в фон экран с документами убирается до проверки.
 struct AppSettingsSheet: View {
     @Binding var selection: String
-    let onDone: () -> Void
     @State private var languageRefresh = false
     @Environment(\.dismiss) private var dismiss
 
@@ -2922,11 +2822,7 @@ struct AppSettingsSheet: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
-                    .onChange(of: selection) { _, _ in
-                        languageRefresh.toggle()
-                        onDone()
-                        dismiss()
-                    }
+                    .onChange(of: selection) { _, _ in languageRefresh.toggle() }
                 }
                 Section {
                     Text(AppLanguage.text("language.note"))

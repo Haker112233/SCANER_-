@@ -511,7 +511,7 @@ struct HomeView: View {
             List {
                 ForEach(shown, id: \.self) { url in row(url) }
             }
-            .navigationTitle("Мой сканер")
+            .navigationTitle("ScanPro")
             .toolbar {
                 PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
                     Label("Из фото", systemImage: "photo.on.rectangle")

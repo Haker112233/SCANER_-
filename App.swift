@@ -1642,157 +1642,229 @@ struct DocumentView: View {
     @State private var notice: String?
     @State private var holders: [PDFDocument] = []
     @State private var working = false
-    @State private var showPages = false
     @State private var signing = false
     @State private var editing: EditTarget?
     @State private var sidebar = false
-    @Environment(\.dismiss) private var dismiss
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
+    @State private var renamePrompt = false
+    @State private var documentName: String
+    @State private var pendingDelete: PDFPage?
+    @State private var deleteConfirmation = false
+    @State private var editMode: EditMode = .inactive
+    @Environment(\.dismiss) private var dismiss
 
-    private var noticeAlertBinding: Binding<Bool> {
-        Binding(
-            get: { notice != nil },
-            set: { isPresented in
-                if !isPresented { notice = nil }
-            }
-        )
+    init(url: URL) {
+        self.url = url
+        _documentName = State(initialValue: url.deletingPathExtension().lastPathComponent)
     }
 
-    // вынесено отдельно, чтобы компилятору было легче проверять типы
+    private var noticeAlertBinding: Binding<Bool> {
+        Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })
+    }
+    private var renameBinding: Binding<Bool> {
+        Binding(get: { renamePrompt }, set: { renamePrompt = $0 })
+    }
+    private var deleteBinding: Binding<Bool> {
+        Binding(get: { deleteConfirmation }, set: { deleteConfirmation = $0 })
+    }
+
     var content: some View {
         ZStack(alignment: .leading) {
             PDFScreen(holder: holder)
-            if sidebar && pageList.count > 1 {
-                Color.black.opacity(0.35)
-                    .onTapGesture { sidebar = false }
+            if sidebar {
+                Color.black.opacity(0.3)
+                    .ignoresSafeArea()
+                    .onTapGesture { closeSidebar() }
                 PageSidebar(pages: pageList,
-                            open: { holder.view.go(to: $0) },
-                            reorder: { reorder($0) })
-                    .frame(width: 110)
+                            open: { holder.view.go(to: $0); closeSidebar() },
+                            reorder: { reorder($0) },
+                            editMode: $editMode,
+                            delete: { requestDelete($0) },
+                            edit: { editPage($0) })
+                    .frame(width: 126)
                     .background(Color(.systemBackground))
-                    .simultaneousGesture(DragGesture(minimumDistance: 25).onEnded { value in
-                        if value.translation.width < -40 { sidebar = false }
-                    })
+                    .ignoresSafeArea(edges: .vertical)
                     .transition(.move(edge: .leading))
             } else if pageList.count > 1 {
-                // полоска у левого края: свайп вправо вытаскивает панель
                 Color.clear
-                    .frame(width: 28)
+                    .frame(width: 24)
                     .contentShape(Rectangle())
                     .overlay(alignment: .leading) {
-                        Capsule().fill(Color.mint.opacity(0.7)).frame(width: 5, height: 56)
+                        Capsule().fill(Color.mint.opacity(0.75)).frame(width: 4, height: 52)
                     }
-                    .onTapGesture { sidebar = true }
-                    .gesture(DragGesture(minimumDistance: 10).onEnded { value in
-                        if value.translation.width > 30 { sidebar = true }
+                    .gesture(DragGesture(minimumDistance: 8).onEnded { value in
+                        if value.translation.width > 24 { openSidebar() }
                     })
             }
         }
-        .animation(.easeOut(duration: 0.2), value: sidebar)
+        .animation(.easeOut(duration: 0.18), value: sidebar)
     }
 
     var body: some View {
         content
-            .navigationTitle(url.deletingPathExtension().lastPathComponent)
+            .navigationTitle(documentName)
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Label("Назад", systemImage: "chevron.left") }
+                    Button { dismiss() } label: { Label("Домой", systemImage: "house") }
                         .disabled(working)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { sidebar.toggle() } label: { Label("Лента страниц", systemImage: "sidebar.left") }
-                ShareLink(item: url)
-                Menu {
-                    Section("Текущая страница") {
-                        Button { editBorders() } label: { Label("Настроить границы", systemImage: "crop") }
-                        Button { rotate() } label: { Label("Повернуть на 90°", systemImage: "rotate.right") }
-                        Button { duplicate() } label: { Label("Дублировать страницу", systemImage: "plus.square.on.square") }
-                        Button { signing = true } label: { Label("Подписать", systemImage: "signature") }
-                        Button { exportCurrentPage() } label: { Label("Сохранить страницу отдельно", systemImage: "doc.badge.arrow.up") }
+                    Button { renamePrompt = true } label: { Image(systemName: "pencil") }
+                        .accessibilityLabel("Переименовать документ")
+                    ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                    Button { recognize() } label: { Image(systemName: "text.viewfinder") }
+                        .accessibilityLabel("Распознать текст")
+                    PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .images) {
+                        Image(systemName: "plus")
                     }
-                    Section("Документ") {
-                        Button { showPages = true } label: { Label("Все страницы и порядок", systemImage: "square.grid.2x2") }
-                        Button { recognize() } label: { Label("Распознать текст", systemImage: "text.viewfinder") }
-                    }
-                    Section {
-                        Button(role: .destructive) { remove() } label: { Label("Удалить страницу", systemImage: "trash") }
-                    }
-                } label: { Image(systemName: "slider.horizontal.3") }
-                PhotosPicker(selection: $picked, selectionBehavior: .ordered, matching: .images) { Image(systemName: "plus") }
                 }
             }
             .disabled(working)
             .overlay { if working { ProgressView("Обрабатываю…") } }
-            .sheet(isPresented: $showPages) {
-                if let document = holder.view.document {
-                    PageOrganizer(document: document, apply: reorder)
-                }
-            }
             .fullScreenCover(item: $editing) { target in
                 CropExisting(page: target.edit, number: target.number,
                              apply: { replace(target.source, with: $0) })
             }
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
             .sheet(item: $recognized) { TextSheet(text: $0.value) }
+            .alert("Переименовать документ", isPresented: renameBinding) {
+                TextField("Название", text: $documentName)
+                Button("Сохранить", action: renameDocument)
+                Button("Отмена", role: .cancel) { documentName = currentFileName }
+            }
+            .confirmationDialog("Удалить страницу?", isPresented: deleteBinding,
+                                titleVisibility: .visible, presenting: pendingDelete) { page in
+                Button("Удалить", role: .destructive) { remove(page) }
+                Button("Отмена", role: .cancel) { pendingDelete = nil }
+            } message: { page in
+                Text("Страница \((holder.view.document?.index(for: page) ?? 0) + 1)")
+            }
             .onAppear {
                 guard holder.view.document == nil else { return }
                 holder.view.document = PDFDocument(url: url)
                 holder.view.setNeedsLayout()
                 refreshPages()
             }
-            .onChange(of: picked) { _, items in
-                if items.isEmpty { return }
-                working = true
-                Task { @MainActor in
-                    var missed = 0
-                    for item in items {
-                        let data: Data? = try? await item.loadTransferable(type: Data.self)
-                        guard let data, let image = UIImage(data: data) else {
-                            missed += 1
-                            continue
-                        }
-                        let pdf: Data? = await runInBackground { () -> Data? in
-                            let rendered: UIImage = Page(image).render()
-                            return PDFFileBuilder.pageData(rendered)
-                        }
-                        guard let pdf, let source = PDFDocument(data: pdf),
-                              let page = source.page(at: 0),
-                              let doc = holder.view.document else {
-                            missed += 1
-                            continue
-                        }
-                        holders.append(source)
-                        doc.insert(page, at: doc.pageCount)
-                    }
-                    picked = []
-                    save()
-                    working = false
-                    if missed > 0 { notice = "Не удалось добавить фото: \(missed)" }
-                }
-            }
+            .onChange(of: picked, perform: addPickedImages)
             .alert("Не получилось сохранить изменения", isPresented: $failed) {}
             .alert("ScanPro", isPresented: noticeAlertBinding) {
                 Button("ОК", role: .cancel) { notice = nil }
-            } message: {
-                Text(notice ?? "")
-            }
+            } message: { Text(notice ?? "") }
     }
 
-    func rotate() {
-        guard let page = holder.view.currentPage else { return }
-        page.rotation += 90
+    private var currentFileName: String { url.deletingPathExtension().lastPathComponent }
+
+    func renameDocument() {
+        let clean = documentName
+            .replacingOccurrences(of: "/", with: "-")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, !clean.hasPrefix(".") else {
+            notice = "Введите корректное название документа."
+            documentName = currentFileName
+            return
+        }
+        guard clean != currentFileName else { return }
+        let destination = url.deletingLastPathComponent().appendingPathComponent(clean).appendingPathExtension("pdf")
+        guard !FileManager.default.fileExists(atPath: destination.path) else {
+            notice = "Файл с таким названием уже существует."
+            documentName = currentFileName
+            return
+        }
+        do {
+            try FileManager.default.moveItem(at: url, to: destination)
+            notice = "Документ переименован. Чтобы открыть его позже, найдите «\(destination.lastPathComponent)» на главном экране."
+        } catch {
+            notice = "Не удалось переименовать документ."
+            documentName = currentFileName
+        }
+    }
+
+    func openSidebar() {
+        guard pageList.count > 1 else { return }
+        editMode = .inactive
+        withAnimation(.easeOut(duration: 0.18)) { sidebar = true }
+    }
+
+    func closeSidebar() {
+        withAnimation(.easeOut(duration: 0.18)) { sidebar = false }
+        editMode = .inactive
+    }
+
+    func addPickedImages(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        working = true
+        Task { @MainActor in
+            var missed = 0
+            for item in items {
+                let data: Data? = try? await item.loadTransferable(type: Data.self)
+                guard let data, let image = UIImage(data: data) else { missed += 1; continue }
+                let pdf: Data? = await runInBackground {
+                    PDFFileBuilder.pageData(Page(image).render())
+                }
+                guard let pdf, let source = PDFDocument(data: pdf), let page = source.page(at: 0),
+                      let doc = holder.view.document else { missed += 1; continue }
+                holders.append(source)
+                doc.insert(page, at: doc.pageCount)
+            }
+            picked = []
+            save()
+            working = false
+            if missed > 0 { notice = "Не удалось добавить фотографий: \(missed)" }
+        }
+    }
+
+    func editPage(_ page: PDFPage) {
+        guard let doc = holder.view.document else { return }
+        closeSidebar()
+        holder.view.go(to: page)
+        let box = page.bounds(for: .mediaBox)
+        let turned = page.rotation % 180 != 0
+        let size = turned ? CGSize(width: box.height, height: box.width) : box.size
+        let scale = min(3, 4200 / max(size.width, size.height, 1))
+        let rendered = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
+        editing = EditTarget(source: page, edit: Page(existing: upright(rendered)), number: doc.index(for: page) + 1)
+    }
+
+    func rotate(_ page: PDFPage) {
+        page.rotation = (page.rotation + 90) % 360
         save()
+        holder.view.go(to: page)
         holder.view.fit()
     }
 
     func reorder(_ pages: [PDFPage]) {
-        guard let doc = holder.view.document, !pages.isEmpty else { return }
+        guard let doc = holder.view.document, !pages.isEmpty, pages.count == doc.pageCount else { return }
+        let visiblePage = doc.currentPage
+        let visiblePageID = visiblePage.map(ObjectIdentifier.init)
         while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
         for page in pages { doc.insert(page, at: doc.pageCount) }
         save()
+        if let visiblePageID, let currentPage = pages.first(where: { ObjectIdentifier($0) == visiblePageID }) {
+            holder.view.go(to: currentPage)
+        } else if let first = pages.first {
+            holder.view.go(to: first)
+        }
+    }
+
+    func requestDelete(_ page: PDFPage) {
+        pendingDelete = page
+        deleteConfirmation = true
+    }
+
+    func remove(_ page: PDFPage) {
+        defer { pendingDelete = nil }
+        guard let doc = holder.view.document, doc.index(for: page) != NSNotFound else { return }
+        guard doc.pageCount > 1 else {
+            notice = "В документе осталась одна страница. Удалить её нельзя, чтобы не оставить пустой PDF."
+            return
+        }
+        let oldIndex = doc.index(for: page)
+        doc.removePage(at: oldIndex)
+        save()
+        if let next = doc.page(at: min(oldIndex, doc.pageCount - 1)) { holder.view.go(to: next) }
     }
 
     /// Впечатывает подпись внизу текущей страницы. Текст страницы остаётся текстом.
@@ -1815,10 +1887,7 @@ struct DocumentView: View {
             signature.draw(in: CGRect(x: margin + (bounds.width - width - margin * 2) * position,
                                       y: bounds.height - height - margin, width: width, height: height))
         }
-        guard let source = PDFDocument(data: data), let signed = source.page(at: 0) else {
-            failed = true
-            return
-        }
+        guard let source = PDFDocument(data: data), let signed = source.page(at: 0) else { failed = true; return }
         holders.append(source)
         let index = doc.index(for: page)
         doc.removePage(at: index)
@@ -1832,29 +1901,15 @@ struct DocumentView: View {
         pageList = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
     }
 
-    func editBorders() {
-        guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
-        let box = page.bounds(for: .mediaBox)
-        let turned = page.rotation % 180 != 0
-        let size = turned ? CGSize(width: box.height, height: box.width) : box.size
-        let scale = 3400 / max(size.width, size.height, 1)
-        let rendered = page.thumbnail(of: CGSize(width: size.width * scale, height: size.height * scale), for: .mediaBox)
-        editing = EditTarget(source: page, edit: Page(existing: upright(rendered)), number: doc.index(for: page) + 1)
-    }
-
     func replace(_ old: PDFPage, with edit: Page) {
         working = true
         Task { @MainActor in
             defer { working = false }
-            let pdf: Data? = await runInBackground { () -> Data? in
-                PDFFileBuilder.pageData(edit.render())
-            }
+            let pdf: Data? = await runInBackground { PDFFileBuilder.pageData(edit.render()) }
             guard let pdf, let source = PDFDocument(data: pdf), let page = source.page(at: 0),
-                  let doc = holder.view.document else {
-                failed = true
-                return
-            }
+                  let doc = holder.view.document else { failed = true; return }
             let index = doc.index(for: old)
+            guard index != NSNotFound else { failed = true; return }
             holders.append(source)
             doc.removePage(at: index)
             doc.insert(page, at: index)
@@ -1865,7 +1920,6 @@ struct DocumentView: View {
 
     func recognize() {
         guard let doc = holder.view.document else { return }
-        // картинки страниц готовим здесь, распознаём в фоне по одной
         let pages = (0..<doc.pageCount).compactMap { doc.page(at: $0) }
         working = true
         Task { @MainActor in
@@ -1875,9 +1929,7 @@ struct DocumentView: View {
                 let image = page.thumbnail(of: CGSize(width: 2000, height: 2800), for: .mediaBox)
                 if let text = await runInBackground({ readText(image) }) {
                     if !text.isEmpty { parts.append(text) }
-                } else {
-                    errors += 1
-                }
+                } else { errors += 1 }
             }
             working = false
             if !parts.isEmpty {
@@ -1891,58 +1943,29 @@ struct DocumentView: View {
     }
 
     func duplicate() {
-        guard let doc = holder.view.document,
-              let page = holder.view.currentPage,
-              let data = page.dataRepresentation,
-              let copyDocument = PDFDocument(data: data),
-              let copy = copyDocument.page(at: 0) else {
-            return
-        }
-
+        guard let doc = holder.view.document, let page = holder.view.currentPage,
+              let data = page.dataRepresentation, let copyDocument = PDFDocument(data: data),
+              let copy = copyDocument.page(at: 0) else { return }
         let index = doc.index(for: page)
         holders.append(copyDocument)
         doc.insert(copy, at: index + 1)
         save()
-
-        if let inserted = doc.page(at: index + 1) {
-            holder.view.go(to: inserted)
-        }
+        if let inserted = doc.page(at: index + 1) { holder.view.go(to: inserted) }
     }
 
     func exportCurrentPage() {
-        guard let doc = holder.view.document,
-              let page = holder.view.currentPage else { return }
-        let index = doc.index(for: page) + 1
-        let base = url.deletingPathExtension().lastPathComponent
-        let destination = freeURL("\(base) — страница \(index)")
-        guard PDFDocumentStore.exportPage(page, to: destination) else {
-            failed = true
-            return
-        }
-        notice = "Страница сохранена отдельным PDF:\n\(destination.lastPathComponent)"
-    }
-
-    func remove() {
         guard let doc = holder.view.document, let page = holder.view.currentPage else { return }
-        guard doc.pageCount > 1 else {
-            notice = "В документе осталась одна страница. Удалить её нельзя, чтобы не оставить пустой PDF."
-            return
-        }
-        let oldIndex = doc.index(for: page)
-        doc.removePage(at: oldIndex)
-        save()
-        if let next = doc.page(at: min(oldIndex, doc.pageCount - 1)) {
-            holder.view.go(to: next)
-        }
+        let index = doc.index(for: page) + 1
+        let destination = freeURL("\(currentFileName) — страница \(index)")
+        guard PDFDocumentStore.exportPage(page, to: destination) else { failed = true; return }
+        notice = "Страница сохранена отдельным PDF: \n\(destination.lastPathComponent)"
     }
 
     func save() {
         holder.view.layoutDocumentView()
         guard let document = holder.view.document else { return }
         refreshPages()
-        if !PDFDocumentStore.writeAtomically(document, to: url) {
-            failed = true
-        }
+        if !PDFDocumentStore.writeAtomically(document, to: url) { failed = true }
     }
 }
 
@@ -2272,31 +2295,97 @@ struct CropExisting: View {
     }
 }
 
-/// Лента миниатюр слева: тап открывает лист, долгое нажатие и перетаскивание меняет порядок.
+/// Лента страниц с ленивой отрисовкой: миниатюры создаются только для видимых строк.
 struct PageSidebar: View {
     let pages: [PDFPage]
     let open: (PDFPage) -> Void
     let reorder: ([PDFPage]) -> Void
+    @Binding var editMode: EditMode
+    let delete: (PDFPage) -> Void
+    let edit: (PDFPage) -> Void
+    @State private var selectedPage: PDFPage?
+    @State private var showDelete = false
 
     var body: some View {
-        List {
-            ForEach(pages, id: \.self) { page in
-                VStack(spacing: 4) {
-                    SidebarThumbnail(page: page, rotation: page.rotation)
-                    Text("\((pages.firstIndex(of: page) ?? 0) + 1)").font(.caption2)
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        editMode = editMode == .active ? .inactive : .active
+                    }
+                } label: {
+                    Image(systemName: editMode == .active ? "checkmark" : "arrow.up.arrow.down")
+                        .frame(width: 36, height: 36)
+                        .background(.thinMaterial, in: Circle())
                 }
-                .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture { open(page) }
-                .listRowInsets(EdgeInsets(top: 6, leading: 4, bottom: 6, trailing: 4))
+                .accessibilityLabel(editMode == .active ? "Завершить сортировку" : "Изменить порядок страниц")
+                Spacer(minLength: 0)
+                if editMode == .active, let page = selectedPage {
+                    Button { edit(page) } label: { Image(systemName: "crop.rotate").frame(width: 36, height: 36) }
+                        .accessibilityLabel("Редактировать выбранную страницу")
+                    Button(role: .destructive) { showDelete = true } label: {
+                        Image(systemName: "trash").frame(width: 36, height: 36)
+                    }
+                    .accessibilityLabel("Удалить выбранную страницу")
+                }
             }
-            .onMove { from, to in
-                var changed = pages
-                changed.move(fromOffsets: from, toOffset: to)
-                reorder(changed)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 8)
+            .padding(.top, 8)
+            List {
+                ForEach(Array(pages.enumerated()), id: \.element) { index, page in
+                    VStack(spacing: 4) {
+                        SidebarThumbnail(page: page, rotation: page.rotation)
+                        Text("\(index + 1)").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(4)
+                    .background(selectedPage == page ? Color.mint.opacity(0.18) : .clear,
+                                in: RoundedRectangle(cornerRadius: 9))
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        if editMode == .active { selectedPage = page }
+                        else { open(page) }
+                    }
+                    .onLongPressGesture(minimumDuration: 0.35) {
+                        selectedPage = page
+                        withAnimation(.easeOut(duration: 0.15)) { editMode = .active }
+                    }
+                    .contextMenu {
+                        Button { edit(page) } label: { Label("Обрезать и выпрямить", systemImage: "crop.rotate") }
+                        Button {
+                            page.rotation = (page.rotation + 90) % 360
+                            reorder(pages)
+                        } label: { Label("Повернуть на 90°", systemImage: "rotate.right") }
+                        Button(role: .destructive) {
+                            selectedPage = page
+                            showDelete = true
+                        } label: { Label("Удалить страницу", systemImage: "trash") }
+                    }
+                    .listRowInsets(EdgeInsets(top: 3, leading: 5, bottom: 3, trailing: 5))
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .tag(page)
+                }
+                .onMove { from, to in
+                    var changed = pages
+                    changed.move(fromOffsets: from, toOffset: to)
+                    reorder(changed)
+                }
             }
+            .listStyle(.plain)
+            .environment(\.editMode, $editMode)
+            .scrollContentBackground(.hidden)
         }
-        .listStyle(.plain)
+        .confirmationDialog("Удалить выбранную страницу?", isPresented: $showDelete,
+                            titleVisibility: .visible) {
+            Button("Удалить", role: .destructive) {
+                if let selectedPage { delete(selectedPage) }
+                selectedPage = nil
+            }
+        } message: {
+            Text("Страница будет удалена из PDF.")
+        }
     }
 }
 
@@ -2310,12 +2399,16 @@ struct SidebarThumbnail: View {
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
             } else {
-                Color.gray.opacity(0.2)
+                RoundedRectangle(cornerRadius: 4).fill(Color.gray.opacity(0.18))
+                    .overlay { Image(systemName: "doc.text").foregroundStyle(.tertiary) }
             }
         }
-        .frame(width: 72, height: 96)
+        .frame(width: 78, height: 104)
         .task(id: rotation) {
-            image = page.thumbnail(of: CGSize(width: 144, height: 192), for: .mediaBox)
+            let target = page
+            image = await runInBackground {
+                target.thumbnail(of: CGSize(width: 156, height: 208), for: .mediaBox)
+            }
         }
     }
 }

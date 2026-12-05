@@ -1997,7 +1997,23 @@ struct HomeView: View {
 
     private var homeStage1: some View {
         homeList
-            .navigationTitle(AppLanguage.text("app.name"))
+            .navigationTitle(files.isEmpty ? AppLanguage.text("app.name") : "")
+            .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !files.isEmpty {
+                    (
+                        Text("NPS").font(.system(size: 28, weight: .bold, design: .rounded))
+                        + Text(" — это надежность, простота и удобство")
+                            .font(.system(size: 12, weight: .regular))
+                    )
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .allowsTightening(true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+            }
             .toolbar { homeToolbar }
             .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
     }

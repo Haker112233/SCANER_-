@@ -1020,7 +1020,8 @@ struct HomeView: View {
         NavigationStack {
             List {
                 if indexing { ProgressView("Читаю документы…") }
-                ForEach(shown, id: \.self) { url in row(url) }
+                ForEach(shown, id: \.self, content: row)
+
             }
             .navigationTitle("ScanPro")
             .toolbar {

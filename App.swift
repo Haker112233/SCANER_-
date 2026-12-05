@@ -1475,12 +1475,15 @@ struct HomeView: View {
         .id(appLanguage)
     }
 
-    @ViewBuilder
-    private var homeContent: some View {
+    private var homeStage1: some View {
         homeList
             .navigationTitle(AppLanguage.text("app.name"))
             .toolbar { homeToolbar }
             .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
+    }
+
+    private var homeStage2: some View {
+        homeStage1
             .overlay { homeOverlay }
             .sheet(item: $mergeQueue) { queue in
                 MergeOrder(urls: queue.urls, merge: mergePDFs)
@@ -1489,6 +1492,10 @@ struct HomeView: View {
                           allowedContentTypes: [.pdf],
                           allowsMultipleSelection: true,
                           onCompletion: handleMergeImport)
+    }
+
+    private var homeStage3: some View {
+        homeStage2
             .onChange(of: imported, perform: importedChanged)
             .alert(AppLanguage.text("photo.error.title"), isPresented: $importFailed) {}
             .alert(AppLanguage.text("merge.error.title"), isPresented: $mergeFailed) {
@@ -1496,6 +1503,10 @@ struct HomeView: View {
             } message: {
                 Text(AppLanguage.text("merge.error.message"))
             }
+    }
+
+    private var homeStage4: some View {
+        homeStage3
             .confirmationDialog(AppLanguage.text("delete.doc"),
                                 isPresented: deleteAlertBinding,
                                 titleVisibility: .visible,
@@ -1514,12 +1525,20 @@ struct HomeView: View {
                 Text(fileError ?? "")
             }
             .searchable(text: $query, prompt: AppLanguage.text("search"))
+    }
+
+    private var homeStage5: some View {
+        homeStage4
             .task(id: query.count >= 2) { await buildIndex() }
             .safeAreaInset(edge: .bottom) { bottomBar }
             .confirmationDialog(AppLanguage.text("delete.selected").replacingOccurrences(of: "%@", with: "\(selected.count)"),
                                 isPresented: $deletingSelected, titleVisibility: .visible) {
                 Button(AppLanguage.text("delete"), role: .destructive) { deleteSelected() }
             }
+    }
+
+    private var homeStage6: some View {
+        homeStage5
             .navigationDestination(item: $opened) { url in DocumentView(url: url) }
             .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
             .alert(AppLanguage.text("rename"), isPresented: renameAlertBinding) {
@@ -1527,6 +1546,10 @@ struct HomeView: View {
                 Button(AppLanguage.text("save")) { rename() }
                 Button(AppLanguage.text("cancel"), role: .cancel) {}
             }
+    }
+
+    private var homeContent: some View {
+        homeStage6
             .onAppear(perform: reload)
             .onChange(of: opened, perform: openedChanged)
     }
@@ -1942,7 +1965,7 @@ struct DocumentView: View {
     @State private var thumbnailsVisible = true
     @State private var selectedPages: Set<ObjectIdentifier> = []
     @State private var currentPageTick = 0
-    @State private var editingOrder: PDFDocument?
+    @State private var showOrder = false
     @State private var showMergePicker = false
     @State private var scanning = false
     @State private var pageList: [PDFPage] = []
@@ -1978,6 +2001,18 @@ struct DocumentView: View {
         return index == NSNotFound ? 0 : index
     }
 
+    private var renameLabel: String { AppLanguage.text("rename.document") + ": " + documentName }
+    private var pageCounter: String {
+        let number: String = String(currentPageIndex + 1)
+        let total: String = String(pageList.count)
+        return AppLanguage.format("page.of", number, total)
+    }
+    private var selectedMessage: String { AppLanguage.format("selected.pages.message", selectedPages.count) }
+    private func pageTitle(_ page: PDFPage) -> String {
+        let index: Int = holder.view.document?.index(for: page) ?? 0
+        return AppLanguage.format("page.number", index + 1)
+    }
+
     var content: some View {
         VStack(spacing: 0) {
             PDFScreen(holder: holder)
@@ -1990,7 +2025,7 @@ struct DocumentView: View {
                         withAnimation(.snappy(duration: 0.22)) { thumbnailsVisible.toggle() }
                     } label: {
                         HStack(spacing: 6) {
-                            Text(String(format: AppLanguage.text("page.of"), "\(currentPageIndex + 1)", "\(pageList.count)"))
+                            Text(pageCounter)
                                 .font(.subheadline.weight(.semibold).monospacedDigit())
                             Image(systemName: thumbnailsVisible ? "chevron.down" : "chevron.up")
                                 .font(.caption.weight(.bold))
@@ -2025,30 +2060,22 @@ struct DocumentView: View {
         }
     }
 
-    var body: some View {
+    private var documentStage1: some View {
         content
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(true)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { dismiss() } label: { Label(AppLanguage.text("home"), systemImage: "house") }
-                        .disabled(working)
-                }
-                ToolbarItem(placement: .principal) {
-                    Button { renamePrompt = true } label: {
-                        HStack(spacing: 5) {
-                            Text(documentName).lineLimit(1)
-                            Image(systemName: "pencil").font(.caption)
-                        }
-                        .font(.headline)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(AppLanguage.text("rename.document")): \(documentName)")
-                }
-            }
+    }
+
+    private var documentStage2: some View {
+        documentStage1
+            .toolbar { documentToolbar }
             .disabled(working)
             .overlay { if working { ProgressView(AppLanguage.text("working")) } }
+    }
+
+    private var documentStage3: some View {
+        documentStage2
             .safeAreaInset(edge: .bottom, spacing: 0) { editorToolbar }
             .fullScreenCover(isPresented: $scanning) {
                 ScanFlow(saved: { appendScannedPages() })
@@ -2057,6 +2084,10 @@ struct DocumentView: View {
                 CropExisting(page: target.edit, number: target.number,
                              apply: { replace(target.source, with: $0) })
             }
+    }
+
+    private var documentStage4: some View {
+        documentStage3
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
             .sheet(item: $recognized) { TextSheet(text: $0.value) }
             .sheet(isPresented: $showSearch) {
@@ -2065,7 +2096,11 @@ struct DocumentView: View {
                     if let page = selection.pages.first { holder.view.go(to: page) }
                 })
             }
-            .sheet(item: $editingOrder) { document in PageOrganizer(document: document, apply: reorder) }
+    }
+
+    private var documentStage5: some View {
+        documentStage4
+            .sheet(isPresented: $showOrder) { orderSheet }
             .fileImporter(isPresented: $showMergePicker, allowedContentTypes: [.pdf], allowsMultipleSelection: true) { result in
                 switch result {
                 case .success(let urls): mergePDFs(urls)
@@ -2077,19 +2112,23 @@ struct DocumentView: View {
                 Button(AppLanguage.text("save"), action: renameDocument)
                 Button(AppLanguage.text("cancel"), role: .cancel) { documentName = currentFileName }
             }
+    }
+
+    private var documentStage6: some View {
+        documentStage5
             .confirmationDialog(AppLanguage.text("delete.pages"), isPresented: $deleteSelectedConfirmation,
                                 titleVisibility: .visible) {
                 Button(AppLanguage.text("delete"), role: .destructive) { removeSelectedPages() }
                 Button(AppLanguage.text("cancel"), role: .cancel) {}
             } message: {
-                Text(String(format: AppLanguage.text("selected.pages.message"), selectedPages.count))
+                Text(selectedMessage)
             }
             .confirmationDialog(AppLanguage.text("delete.page"), isPresented: deleteBinding,
                                 titleVisibility: .visible, presenting: pendingDelete) { page in
                 Button(AppLanguage.text("delete"), role: .destructive) { remove(page) }
                 Button(AppLanguage.text("cancel"), role: .cancel) { pendingDelete = nil }
             } message: { page in
-                Text(String(format: AppLanguage.text("page.number"), (holder.view.document?.index(for: page) ?? 0) + 1))
+                Text(pageTitle(page))
             }
             .onAppear {
                 guard holder.view.document == nil else { return }
@@ -2097,14 +2136,52 @@ struct DocumentView: View {
                 holder.view.setNeedsLayout()
                 refreshPages()
             }
+    }
+
+    private var documentStage7: some View {
+        documentStage6
             .onReceive(NotificationCenter.default.publisher(for: .PDFViewPageChanged, object: holder.view)) { _ in
                 currentPageTick &+= 1
             }
             .onChange(of: picked, perform: addPickedImages)
             .alert(AppLanguage.text("save.changes.failed"), isPresented: $failed) {}
+    }
+
+    var body: some View {
+        documentStage7
             .alert(AppLanguage.text("app.error"), isPresented: noticeAlertBinding) {
                 Button(AppLanguage.text("alert.ok"), role: .cancel) { notice = nil }
             } message: { Text(notice ?? "") }
+    }
+
+    @ToolbarContentBuilder
+    private var documentToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { homeButton }
+        ToolbarItem(placement: .principal) { titleButton }
+    }
+
+    private var homeButton: some View {
+        Button { dismiss() } label: { Label(AppLanguage.text("home"), systemImage: "house") }
+            .disabled(working)
+    }
+
+    private var titleButton: some View {
+        Button { renamePrompt = true } label: {
+            HStack(spacing: 5) {
+                Text(documentName).lineLimit(1)
+                Image(systemName: "pencil").font(.caption)
+            }
+            .font(.headline)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(renameLabel)
+    }
+
+    @ViewBuilder
+    private var orderSheet: some View {
+        if let document = holder.view.document {
+            PageOrganizer(document: document, apply: reorder)
+        }
     }
 
     private var editorToolbar: some View {
@@ -2119,7 +2196,7 @@ struct DocumentView: View {
                 }
                 editorButton(AppLanguage.text("duplicate"), "plus.square.on.square") { duplicateCurrentPage() }
                 editorButton(AppLanguage.text("move"), "arrow.left.arrow.right") {
-                    if let document = holder.view.document { editingOrder = document }
+                    showOrder = true
                 }
                 editorButton(AppLanguage.text("delete"), "trash", destructive: true) {
                     if let page = holder.view.currentPage { requestDelete(page) }

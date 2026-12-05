@@ -16,10 +16,7 @@ struct ScannerApp: App {
 }
 
 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-let ciContext = CIContext(options: [
-    kCIContextUseSoftwareRenderer: false,
-    kCIContextHighQualityDownsample: true
-])
+let ciContext = CIContext()
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
 
 /// Тяжёлую работу уводим с главного потока, чтобы интерфейс не замирал.
@@ -1134,71 +1131,79 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            homeList
-                .navigationTitle("ScanPro")
-                .toolbar { homeToolbar }
-                .overlay { homeOverlay }
-                .sheet(item: $mergeQueue) { queue in
-                    MergeOrder(urls: queue.urls, merge: mergePDFs)
+            homeContent
+        }
+    }
+
+    @ViewBuilder
+    private var homeContent: some View {
+        homeList
+            .navigationTitle("ScanPro")
+            .toolbar { homeToolbar }
+            .overlay { homeOverlay }
+            .sheet(item: $mergeQueue) { queue in
+                MergeOrder(urls: queue.urls, merge: mergePDFs)
+            }
+            .fileImporter(isPresented: $showMergePicker,
+                          allowedContentTypes: [.pdf],
+                          allowsMultipleSelection: true,
+                          onCompletion: handleMergeImport)
+            .onChange(of: imported) { _, items in
+                if !items.isEmpty { importPhotos(items) }
+            }
+            .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
+            .alert("Не удалось объединить PDF", isPresented: $mergeFailed) {
+                Button("ОК", role: .cancel) {}
+            } message: {
+                Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
+            }
+            .confirmationDialog("Удалить документ?",
+                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                titleVisibility: .visible,
+                                presenting: deleting) { url in
+                Button("Удалить", role: .destructive) {
+                    do { try FileManager.default.removeItem(at: url) }
+                    catch { fileError = "Не удалось удалить файл." }
+                    reload()
                 }
-                .fileImporter(isPresented: $showMergePicker,
-                              allowedContentTypes: [.pdf],
-                              allowsMultipleSelection: true) { result in
-                    switch result {
-                    case .success(let urls):
-                        guard urls.count >= 2 else {
-                            mergeFailed = true
-                            return
-                        }
-                        mergeQueue = MergeQueue(urls: urls)
-                    case .failure:
-                        mergeFailed = true
-                    }
-                }
-                .onChange(of: imported) { _, items in
-                    if !items.isEmpty { importPhotos(items) }
-                }
-                .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
-                .alert("Не удалось объединить PDF", isPresented: $mergeFailed) {
-                    Button("ОК", role: .cancel) {}
-                } message: {
-                    Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
-                }
-                .confirmationDialog("Удалить документ?",
-                                    isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                                    titleVisibility: .visible,
-                                    presenting: deleting) { url in
-                    Button("Удалить", role: .destructive) {
-                        do { try FileManager.default.removeItem(at: url) }
-                        catch { fileError = "Не удалось удалить файл." }
-                        reload()
-                    }
-                } message: { url in
-                    Text(url.lastPathComponent)
-                }
-                .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
-                    Button("ОК", role: .cancel) {}
-                } message: {
-                    Text(fileError ?? "")
-                }
-                .searchable(text: $query, prompt: "Название или текст внутри")
-                .task(id: query.count >= 2) { await buildIndex() }
-                .safeAreaInset(edge: .bottom) { bottomBar }
-                .confirmationDialog("Удалить выбранные файлы (\(selected.count))?",
-                                    isPresented: $deletingSelected, titleVisibility: .visible) {
-                    Button("Удалить", role: .destructive) { deleteSelected() }
-                }
-                .navigationDestination(item: $opened) { url in DocumentView(url: url) }
-                .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
-                .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                    TextField("Название", text: $name)
-                    Button("Сохранить") { rename() }
-                    Button("Отмена", role: .cancel) {}
-                }
-                .onAppear(perform: reload)
-                .onChange(of: opened) { _, value in
-                    if value == nil { reload() }
-                }
+            } message: { url in
+                Text(url.lastPathComponent)
+            }
+            .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+                Button("ОК", role: .cancel) {}
+            } message: {
+                Text(fileError ?? "")
+            }
+            .searchable(text: $query, prompt: "Название или текст внутри")
+            .task(id: query.count >= 2) { await buildIndex() }
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .confirmationDialog("Удалить выбранные файлы (\(selected.count))?",
+                                isPresented: $deletingSelected, titleVisibility: .visible) {
+                Button("Удалить", role: .destructive) { deleteSelected() }
+            }
+            .navigationDestination(item: $opened) { url in DocumentView(url: url) }
+            .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
+            .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Название", text: $name)
+                Button("Сохранить") { rename() }
+                Button("Отмена", role: .cancel) {}
+            }
+            .onAppear(perform: reload)
+            .onChange(of: opened) { _, value in
+                if value == nil { reload() }
+            }
+    }
+
+    private func handleMergeImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .success(let urls):
+            guard urls.count >= 2 else {
+                mergeFailed = true
+                return
+            }
+            mergeQueue = MergeQueue(urls: urls)
+        case .failure:
+            mergeFailed = true
         }
     }
 

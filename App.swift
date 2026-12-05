@@ -18,8 +18,7 @@ struct ScannerApp: App {
 let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 let ciContext = CIContext(options: [
     kCIContextUseSoftwareRenderer: false,
-    kCIContextHighQualityDownsample: true,
-    kCIContextCacheIntermediates: false
+    kCIContextHighQualityDownsample: true
 ])
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
 
@@ -1135,103 +1134,116 @@ struct HomeView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if indexing { ProgressView("Читаю документы…") }
-                ForEach(shown, id: \.self) { url in row(url) }
-            }
-            .navigationTitle("ScanPro")
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(selecting ? "Готово" : "Выбрать") {
-                        selecting.toggle()
-                        selected = []
-                    }
-                    .disabled(working || merging)
+            homeList
+                .navigationTitle("ScanPro")
+                .toolbar { homeToolbar }
+                .overlay { homeOverlay }
+                .sheet(item: $mergeQueue) { queue in
+                    MergeOrder(urls: queue.urls, merge: mergePDFs)
                 }
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { toggleLock() } label: {
-                    Label(lock ? "Выключить замок" : "Включить замок", systemImage: lock ? "lock.fill" : "lock.open")
-                }
-                Button {
-                    showMergePicker = true
-                } label: {
-                    Label("Объединить PDF", systemImage: "doc.on.doc")
-                }
-                .disabled(working || merging)
-                PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
-                    Label("Из фото", systemImage: "photo.on.rectangle")
-                }
-                .disabled(working)
-                }
-            }
-            .overlay {
-                if merging {
-                    ProgressView("Объединяю PDF…")
-                } else if working {
-                    ProgressView("Обрабатываю…")
-                }
-            }
-            .sheet(item: $mergeQueue) { queue in
-                MergeOrder(urls: queue.urls, merge: mergePDFs)
-            }
-            .fileImporter(isPresented: $showMergePicker,
-                          allowedContentTypes: [.pdf],
-                          allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls):
-                    guard urls.count >= 2 else {
+                .fileImporter(isPresented: $showMergePicker,
+                              allowedContentTypes: [.pdf],
+                              allowsMultipleSelection: true) { result in
+                    switch result {
+                    case .success(let urls):
+                        guard urls.count >= 2 else {
+                            mergeFailed = true
+                            return
+                        }
+                        mergeQueue = MergeQueue(urls: urls)
+                    case .failure:
                         mergeFailed = true
-                        return
                     }
-                    mergeQueue = MergeQueue(urls: urls)
-                case .failure:
-                    mergeFailed = true
                 }
-            }
-            .onChange(of: imported) { _, items in
-                if !items.isEmpty { importPhotos(items) }
-            }
-            .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
-            .alert("Не удалось объединить PDF", isPresented: $mergeFailed) {
-                Button("ОК", role: .cancel) {}
-            } message: {
-                Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
-            }
-            .confirmationDialog("Удалить документ?",
-                                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-                                titleVisibility: .visible,
-                                presenting: deleting) { url in
-                Button("Удалить", role: .destructive) {
-                    do { try FileManager.default.removeItem(at: url) }
-                    catch { fileError = "Не удалось удалить файл." }
-                    reload()
+                .onChange(of: imported) { _, items in
+                    if !items.isEmpty { importPhotos(items) }
                 }
-            } message: { url in
-                Text(url.lastPathComponent)
+                .alert("Часть фото не получилось обработать", isPresented: $importFailed) {}
+                .alert("Не удалось объединить PDF", isPresented: $mergeFailed) {
+                    Button("ОК", role: .cancel) {}
+                } message: {
+                    Text("Выбери минимум два PDF-файла. Если ошибка повторится, проверь, что файлы не повреждены и доступны для чтения.")
+                }
+                .confirmationDialog("Удалить документ?",
+                                    isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                                    titleVisibility: .visible,
+                                    presenting: deleting) { url in
+                    Button("Удалить", role: .destructive) {
+                        do { try FileManager.default.removeItem(at: url) }
+                        catch { fileError = "Не удалось удалить файл." }
+                        reload()
+                    }
+                } message: { url in
+                    Text(url.lastPathComponent)
+                }
+                .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
+                    Button("ОК", role: .cancel) {}
+                } message: {
+                    Text(fileError ?? "")
+                }
+                .searchable(text: $query, prompt: "Название или текст внутри")
+                .task(id: query.count >= 2) { await buildIndex() }
+                .safeAreaInset(edge: .bottom) { bottomBar }
+                .confirmationDialog("Удалить выбранные файлы (\(selected.count))?",
+                                    isPresented: $deletingSelected, titleVisibility: .visible) {
+                    Button("Удалить", role: .destructive) { deleteSelected() }
+                }
+                .navigationDestination(item: $opened) { url in DocumentView(url: url) }
+                .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
+                .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                    TextField("Название", text: $name)
+                    Button("Сохранить") { rename() }
+                    Button("Отмена", role: .cancel) {}
+                }
+                .onAppear(perform: reload)
+                .onChange(of: opened) { _, value in
+                    if value == nil { reload() }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var homeList: some View {
+        List {
+            if indexing { ProgressView("Читаю документы…") }
+            ForEach(shown, id: \.self) { url in
+                row(url)
             }
-            .alert("ScanPro", isPresented: Binding(get: { fileError != nil }, set: { if !$0 { fileError = nil } })) {
-                Button("ОК", role: .cancel) {}
-            } message: {
-                Text(fileError ?? "")
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var homeToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(selecting ? "Готово" : "Выбрать") {
+                selecting.toggle()
+                selected = []
             }
-            .searchable(text: $query, prompt: "Название или текст внутри")
-            .task(id: query.count >= 2) { await buildIndex() }
-            .safeAreaInset(edge: .bottom) { bottomBar }
-            .confirmationDialog("Удалить выбранные файлы (\(selected.count))?",
-                                isPresented: $deletingSelected, titleVisibility: .visible) {
-                Button("Удалить", role: .destructive) { deleteSelected() }
+            .disabled(working || merging)
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button { toggleLock() } label: {
+                Label(lock ? "Выключить замок" : "Включить замок", systemImage: lock ? "lock.fill" : "lock.open")
             }
-            .navigationDestination(item: $opened) { url in DocumentView(url: url) }
-            .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: reload) }
-            .alert("Переименовать", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-                TextField("Название", text: $name)
-                Button("Сохранить") { rename() }
-                Button("Отмена", role: .cancel) {}
+            Button {
+                showMergePicker = true
+            } label: {
+                Label("Объединить PDF", systemImage: "doc.on.doc")
             }
-            .onAppear(perform: reload)
-            .onChange(of: opened) { _, value in
-                if value == nil { reload() }
+            .disabled(working || merging)
+            PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
+                Label("Из фото", systemImage: "photo.on.rectangle")
             }
+            .disabled(working)
+        }
+    }
+
+    @ViewBuilder
+    private var homeOverlay: some View {
+        if merging {
+            ProgressView("Объединяю PDF…")
+        } else if working {
+            ProgressView("Обрабатываю…")
         }
     }
 

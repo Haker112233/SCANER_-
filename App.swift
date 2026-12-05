@@ -2756,9 +2756,7 @@ struct PageFilmstrip: View {
                                                                value: [identifier: geo.frame(in: .global)])
                                     })
                                     .onLongPressGesture(minimumDuration: 0.35) {
-                                        guard selected.isEmpty else { return }
-                                        draggingID = identifier
-                                        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                        beginPageDrag(identifier)
                                     }
                                     .simultaneousGesture(
                                         DragGesture(minimumDistance: 0, coordinateSpace: .global)
@@ -2798,6 +2796,12 @@ struct PageFilmstrip: View {
             }
         }
 
+    }
+
+    private func beginPageDrag(_ identifier: ObjectIdentifier) {
+        guard selected.isEmpty else { return }
+        draggingID = identifier
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 
     private func handleTap(identifier: ObjectIdentifier, index: Int) {

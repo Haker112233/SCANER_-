@@ -20,7 +20,7 @@ let ciContext = CIContext()
 let fullQuad = [CGPoint(x: 0.03, y: 0.03), CGPoint(x: 0.97, y: 0.03), CGPoint(x: 0.97, y: 0.97), CGPoint(x: 0.03, y: 0.97)]
 
 /// Тяжёлую работу уводим с главного потока, чтобы интерфейс не замирал.
-func background<T>(_ work: @escaping () -> T) async -> T {
+func runInBackground<T>(_ work: @escaping () -> T) async -> T {
     await withCheckedContinuation { continuation in
         DispatchQueue.global(qos: .userInitiated).async {
             continuation.resume(returning: autoreleasepool { work() })
@@ -591,7 +591,7 @@ struct ScanFlow: View {
         busy = true
         camera.stop()
         Task { @MainActor in
-            current = await background { Page(image) }
+            current = await runInBackground { Page(image) }
             busy = false
         }
     }
@@ -603,7 +603,7 @@ struct ScanFlow: View {
         busy = true
         defer { busy = false }
         let url = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
-        let ok = await background { () -> Bool in
+        let ok = await runInBackground { () -> Bool in
             defer { ciContext.clearCaches() }
             try? FileManager.default.createDirectory(at: draftDir, withIntermediateDirectories: true)
             guard let data = page.render().jpegData(compressionQuality: 0.92) else { return false }
@@ -625,7 +625,7 @@ struct ScanFlow: View {
         defer { busy = false }
         let sources = pages
         let destination = freeURL("Скан \(stamp())")
-        let count = await background { (try? PDFFileBuilder.write(imageURLs: sources, to: destination)) ?? 0 }
+        let count = await runInBackground { (try? PDFFileBuilder.write(imageURLs: sources, to: destination)) ?? 0 }
         guard count == sources.count, count > 0 else {
             try? FileManager.default.removeItem(at: destination)
             failed = true
@@ -760,7 +760,7 @@ struct Editor: View {
         guard !cropping else { return }
         let wanted = version, snapshot = page
         Task { @MainActor in
-            let image = await background { snapshot.render() }
+            let image = await runInBackground { snapshot.render() }
             if wanted == version { result = image }
         }
     }
@@ -804,7 +804,7 @@ struct HomeView: View {
         indexing = true
         for url in files {
             if Task.isCancelled { return }
-            let text = await background { indexedText(url) }
+            let text = await runInBackground { indexedText(url) }
             if Task.isCancelled { return }
             texts[url] = text
         }
@@ -919,7 +919,7 @@ struct HomeView: View {
                     if let data = try? await item.loadTransferable(type: Data.self),
                        let image = UIImage(data: data) {
                         let target = batchDir.appendingPathComponent(String(format: "%06d.jpg", index))
-                        let ok = await background { () -> Bool in
+                        let ok = await runInBackground { () -> Bool in
                             guard let jpeg = Page(image).render().jpegData(compressionQuality: 0.95) else { return false }
                             return (try? jpeg.write(to: target, options: .atomic)) != nil
                         }
@@ -930,7 +930,7 @@ struct HomeView: View {
 
                 let destination = freeURL("Скан \(stamp())")
                 let sources = imageURLs
-                let written = try await background { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination) } }
+                let written = try await runInBackground { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination) } }
                     .get()
                 importFailed = written == 0 || failedCount > 0 || written != items.count
                 try? FileManager.default.removeItem(at: batchDir)
@@ -983,7 +983,7 @@ struct HomeView: View {
         working = true
         let destination = freeURL(url.deletingPathExtension().lastPathComponent + " (сжатый)")
         Task { @MainActor in
-            let result = await background { compressPDF(url, to: destination) }
+            let result = await runInBackground { compressPDF(url, to: destination) }
             working = false
             reload()
             fileError = result
@@ -1059,7 +1059,7 @@ struct Thumbnail: View {
                 return
             }
             let source = url
-            let made = await background {
+            let made = await runInBackground {
                 PDFDocument(url: source)?.page(at: 0)?.thumbnail(of: CGSize(width: 180, height: 240), for: .mediaBox)
             }
             if let made { thumbnails.setObject(made, forKey: cacheKey) }
@@ -1225,10 +1225,16 @@ struct DocumentView: View {
                 Task { @MainActor in
                     var missed = 0
                     for item in items {
-                        guard let data = try? await item.loadTransferable(type: Data.self),
-                              let image = UIImage(data: data),
-                              let pdf = await background({ PDFFileBuilder.pageData(Page(image).render()) }),
-                              let source = PDFDocument(data: pdf),
+                        let data: Data? = try? await item.loadTransferable(type: Data.self)
+                        guard let data, let image = UIImage(data: data) else {
+                            missed += 1
+                            continue
+                        }
+                        let pdf: Data? = await runInBackground { () -> Data? in
+                            let rendered: UIImage = Page(image).render()
+                            return PDFFileBuilder.pageData(rendered)
+                        }
+                        guard let pdf, let source = PDFDocument(data: pdf),
                               let page = source.page(at: 0),
                               let doc = holder.view.document else {
                             missed += 1
@@ -1311,7 +1317,7 @@ struct DocumentView: View {
             var errors = 0
             for page in pages {
                 let image = page.thumbnail(of: CGSize(width: 2000, height: 2800), for: .mediaBox)
-                if let text = await background({ readText(image) }) {
+                if let text = await runInBackground({ readText(image) }) {
                     if !text.isEmpty { parts.append(text) }
                 } else {
                     errors += 1

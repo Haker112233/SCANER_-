@@ -1283,6 +1283,8 @@ struct ScanFlow: View {
                         .frame(width: 56, height: 56)
                         .background(.white.opacity(0.12), in: Circle())
                 }
+                // Move only the mode control toward the shutter; keep row layout unchanged.
+                .offset(x: 32)
                 .accessibilityLabel(AppLanguage.text("scan.mode") + ": " + captureMode.title)
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: 0.25, maximumDistance: 44)

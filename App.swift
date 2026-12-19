@@ -124,6 +124,7 @@ enum AppLanguage {
         "save": ["Сохранить", "Save", "Guardar", "Enregistrer", "Speichern", "Salva", "Salvar", "保存", "保存", "حفظ"],
         "save.changes.failed": ["Не получилось сохранить изменения", "Could not save changes", "No se guardaron los cambios", "Modifications non enregistrées", "Änderungen nicht gespeichert", "Modifiche non salvate", "Alterações não salvas", "无法保存更改", "変更を保存できません", "تعذّر حفظ التغييرات"],
         "save.failed": ["Не получилось сохранить PDF", "Could not save PDF", "No se pudo guardar el PDF", "Échec de l’enregistrement", "PDF nicht gespeichert", "PDF non salvato", "Falha ao salvar PDF", "无法保存 PDF", "PDFを保存できません", "تعذّر حفظ PDF"],
+        "review.save": ["Просмотр", "Review", "Revisar", "Aperçu", "Prüfen", "Rivedi", "Revisar", "预览", "確認", "مراجعة"],
         "save.pdf": ["Сохранить PDF", "Save PDF", "Guardar PDF", "Enregistrer PDF", "PDF speichern", "Salva PDF", "Salvar PDF", "保存 PDF", "PDFを保存", "حفظ PDF"],
         "scan": ["Скан", "Scan", "Escanear", "Scanner", "Scannen", "Scansiona", "Digitalizar", "扫描", "スキャン", "مسح"],
         "search": ["Название или текст", "Name or text", "Nombre o texto", "Nom ou texte", "Name oder Text", "Nome o testo", "Nome ou texto", "名称或文字", "名前または本文", "الاسم أو النص"],
@@ -1209,6 +1210,7 @@ struct ScanFlow: View {
     @State private var pages: [URL] = draftPages()
     @State private var current: Page?
     @State private var picked: PhotosPickerItem?
+    @State private var showCapturePhotos = false
     @State private var failed = false
     @State private var confirmExit = false
     @State private var deleteEntireDraftConfirmation = false
@@ -1296,7 +1298,11 @@ struct ScanFlow: View {
             camera.start()
         }
         .onDisappear { camera.setModeDialVisible(false); camera.stop() }
-        .onChange(of: showModeDial) { _, visible in camera.setModeDialVisible(visible) }
+        .onChange(of: showModeDial) { _, visible in camera.setModeDialVisible(visible || showCapturePhotos) }
+        .photosPicker(isPresented: $showCapturePhotos, selection: $picked, matching: .images)
+        .onChange(of: showCapturePhotos) { _, visible in
+            camera.setModeDialVisible(visible || showModeDial)
+        }
         .onChange(of: modeGestureTracking) { _, tracking in
             // Also clean up when iOS cancels a gesture (e.g. an interruption).
             if !tracking && modeHoldActive {
@@ -1391,69 +1397,63 @@ struct ScanFlow: View {
                 if draftStripVisible { draftStrip }
             }
             if pages.isEmpty || !draftStripVisible { focalLengthControl }
+            captureModeSelector
             HStack(alignment: .center) {
                 Button {
-                    guard Date() > suppressModeTapUntil, !modeHoldActive else { return }
-                    withAnimation(.easeInOut(duration: 0.2)) { showModeDial.toggle() }
+                    camera.setModeDialVisible(true)
+                    showCapturePhotos = true
                 } label: {
-                    Image(systemName: captureMode.symbol)
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(highQualityScan ? Color.yellow : Color.mint)
-                        .frame(width: 56, height: 56)
-                        .background(.white.opacity(0.12), in: Circle())
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 24, weight: .medium))
+                        .frame(width: 68, height: 68)
                 }
-                // Move only the mode control toward the shutter; keep row layout unchanged.
-                .offset(x: 32)
-                .accessibilityLabel(AppLanguage.text("scan.mode") + ": " + captureMode.title)
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.25, maximumDistance: 44)
-                        .sequenced(before: DragGesture(minimumDistance: 0))
-                        .updating($modeGestureTracking) { _, tracking, _ in tracking = true }
-                        .onChanged { phase in
-                            switch phase {
-                            case .second(true, let drag):
-                                if !modeHoldActive {
-                                    heldModeIndex = captureMode.rawValue
-                                    modeHoldActive = true
-                                    showModeDial = true
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                }
-                                suppressModeTapUntil = Date().addingTimeInterval(0.5)
-                                let distance = drag?.translation.width ?? 0
-                                let rotation = min(35, max(-35, -CGFloat(heldModeIndex - 1) * 35 + distance / 2))
-                                heldDialRotation = rotation
-                                let index = min(2, max(0, Int((1 - rotation / 35).rounded())))
-                                if captureMode.rawValue != index {
-                                    captureModeBinding.wrappedValue = ScanCaptureMode(rawValue: index) ?? .document
-                                    UISelectionFeedbackGenerator().selectionChanged()
-                                }
-                            default: break
-                            }
-                        }
-                        .onEnded { _ in
-                            guard modeHoldActive else { return }
-                            suppressModeTapUntil = Date().addingTimeInterval(0.4)
-                            modeHoldActive = false
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                heldDialRotation = nil
-                                showModeDial = false
-                            }
-                        }
-                )
+                .accessibilityLabel(AppLanguage.text("from.photos"))
                 Spacer()
                 Button { camera.shoot() } label: {
-                    Circle().stroke(.white, lineWidth: 4).frame(width: 72, height: 72)
+                    ZStack {
+                        Circle().stroke(.white, lineWidth: 3).frame(width: 76, height: 76)
+                        Circle().fill(.white).frame(width: 62, height: 62)
+                    }
+                    .frame(width: 84, height: 84)
                 }
+                .accessibilityLabel(AppLanguage.text("scan"))
                 Spacer()
-                if pages.isEmpty {
-                    Color.clear.frame(width: 60, height: 44)
-                } else {
-                    Button("PDF (\(pages.count))") { Task { await savePDF() } }.frame(width: 60)
+                Button {
+                    if let last = pages.last { openDraft(last) }
+                } label: {
+                    VStack(spacing: 4) {
+                        ZStack(alignment: .bottomTrailing) {
+                            if let last = pages.last {
+                                DraftThumbnail(url: last)
+                                    .id("\(last.path)-\(draftRevision)")
+                                    .frame(width: 40, height: 50)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                            } else {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(.white.opacity(0.35), lineWidth: 1)
+                                    .frame(width: 40, height: 50)
+                                    .overlay { Image(systemName: "doc").foregroundStyle(.secondary) }
+                            }
+                            if !pages.isEmpty {
+                                Text("\(pages.count)")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(4)
+                                    .background(Color.mint, in: Capsule())
+                                    .foregroundStyle(.black)
+                                    .offset(x: 7, y: 4)
+                            }
+                        }
+                        Text(AppLanguage.text("review.save"))
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(width: 68, height: 72)
                 }
+                .disabled(pages.isEmpty)
             }
-            .frame(height: 96, alignment: .center)
-            .padding(.horizontal, 28)
-            captureToolbar
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
         }
         .overlay {
             if showModeDial {
@@ -1468,6 +1468,29 @@ struct ScanFlow: View {
                 .transition(.opacity)
             }
         }
+    }
+
+    private var captureModeSelector: some View {
+        HStack(spacing: 8) {
+            ForEach(ScanCaptureMode.allCases, id: \.rawValue) { mode in
+                Button {
+                    captureModeBinding.wrappedValue = mode
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text(mode.shortTitle)
+                        .font(.subheadline.weight(captureMode == mode ? .semibold : .regular))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(captureMode == mode ? Color.black : Color.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 38)
+                        .background(captureMode == mode ? Color.mint : Color.clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(captureMode == mode ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 12)
     }
 
     private var focalLengthControl: some View {

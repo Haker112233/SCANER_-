@@ -852,7 +852,26 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var captureHighQuality = false
     private var automaticCapturePaused = false
     private var last: [CGPoint] = []
-    private var stable = 0
+    private var stableSince: TimeInterval?
+    private var anchor: [CGPoint] = []
+    private var lastDetectionAt = -Double.infinity
+    private var lastAnalysisAt = -Double.infinity
+    private var didFocusOnDocument = false
+    private var captureAutomatic = false
+
+    private func resetStability() {
+        stableSince = nil
+        anchor = []
+        last = []
+        lastDetectionAt = -Double.infinity
+        didFocusOnDocument = false
+    }
+
+    private func autoReady(at now: TimeInterval) -> Bool {
+        let duration = UserDefaults.standard.bool(forKey: "highQualityScan") ? 1.4 : 0.85
+        guard let since = stableSince else { return false }
+        return !automaticCapturePaused && now - since >= duration && now - lastDetectionAt <= 0.65 && Date() > readyAt
+    }
     private var busy = false
     private var readyAt = Date()
 
@@ -862,8 +881,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             if ok {
                 self.queue.async {
                     self.configure()
-                    self.stable = 0
+                    self.resetStability()
                     self.busy = false
+                    self.lastAnalysisAt = -Double.infinity
                     self.readyAt = Date().addingTimeInterval(1.5)
                     if !self.session.isRunning { self.session.startRunning() }
                 }
@@ -910,30 +930,32 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                   (try? device.lockForConfiguration()) != nil else { return }
             device.videoZoomFactor = min(value, device.activeFormat.videoMaxZoomFactor)
             device.unlockForConfiguration()
-            self.stable = 0
+            self.resetStability()
         }
     }
 
     func setModeDialVisible(_ visible: Bool) {
         queue.async {
             self.automaticCapturePaused = visible
-            self.stable = 0
+            self.resetStability()
             self.readyAt = Date().addingTimeInterval(1)
         }
     }
 
     func resetForModeChange() {
         queue.async {
-            self.stable = 0
+            self.resetStability()
             self.readyAt = Date().addingTimeInterval(1.5)
         }
     }
 
-    func shoot() { queue.async { self.capture() } }
+    func shoot(automatic: Bool = false) { queue.async { self.capture(automatic: automatic) } }
 
-    private func capture() {
+    private func capture(automatic: Bool) {
         if busy || automaticCapturePaused || !session.isRunning { return }
+        if automatic && !autoReady(at: ProcessInfo.processInfo.systemUptime) { return }
         busy = true
+        captureAutomatic = automatic
         captureHighQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
         takeWhenSharp(attempt: 0)
     }
@@ -941,6 +963,10 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     // не щёлкаем, пока камера ещё наводится (ждём не дольше 2 секунд)
     private func takeWhenSharp(attempt: Int) {
         guard session.isRunning else {
+            busy = false
+            return
+        }
+        if captureAutomatic && !autoReady(at: ProcessInfo.processInfo.systemUptime) {
             busy = false
             return
         }
@@ -960,7 +986,10 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let began = ProcessInfo.processInfo.systemUptime
+        guard began - lastAnalysisAt >= 0.12,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastAnalysisAt = began
         var found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
         if let points = found, UserDefaults.standard.bool(forKey: "book") {
             let input = CIImage(cvPixelBuffer: buffer)
@@ -970,18 +999,34 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                 found = trimAtGutter(points, in: cg).quad
             }
         }
-        if let found, last.count == 4, zip(found, last).allSatisfy({ hypot($0.x - $1.x, $0.y - $1.y) < 0.02 }) {
-            stable += 1
+        let now = ProcessInfo.processInfo.systemUptime
+        if let found, found.count == 4 {
+            let consecutive = now - lastDetectionAt <= 0.65
+            let closeToLast = last.count == 4 && zip(found, last).allSatisfy {
+                hypot($0.x - $1.x, $0.y - $1.y) < 0.02
+            }
+            let closeToAnchor = anchor.count == 4 && zip(found, anchor).allSatisfy {
+                hypot($0.x - $1.x, $0.y - $1.y) < 0.035
+            }
+            if !consecutive || !closeToLast || !closeToAnchor || stableSince == nil {
+                stableSince = now
+                anchor = found
+                didFocusOnDocument = false
+            }
+            last = found
+            lastDetectionAt = now
+            if !didFocusOnDocument, let since = stableSince, now - since >= 0.25 {
+                didFocusOnDocument = true
+                if !busy { focus(on: found) }
+            }
         } else {
-            stable = 0
+            resetStability()
         }
-        last = found ?? []
-        if stable == 4, let found { focus(on: found) }
-        let requiredFrames = UserDefaults.standard.bool(forKey: "highQualityScan") ? 28 : 15
-        let ready = !automaticCapturePaused && stable > requiredFrames && Date() > readyAt
+        let ready = !busy && autoReady(at: now)
+        let detected = found
         DispatchQueue.main.async {
-            self.quad = found
-            if self.auto && ready { self.shoot() }
+            self.quad = detected
+            if self.auto && ready { self.shoot(automatic: true) }
         }
     }
 
@@ -991,7 +1036,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func focus(at point: CGPoint) {
         queue.async {
             self.manualFocusUntil = Date().addingTimeInterval(5)
-            self.stable = 0
+            self.resetStability()
             self.apply(focus: point)
         }
     }
@@ -1021,11 +1066,17 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        let image = photo.fileDataRepresentation().flatMap { UIImage(data: $0) }
-        let quality = captureHighQuality
-        queue.async { self.busy = false }
-        if let image {
-            DispatchQueue.main.async { self.onPhoto?(image, quality) }
+        let image = error == nil ? photo.fileDataRepresentation().flatMap { UIImage(data: $0) } : nil
+        queue.async {
+            let quality = self.captureHighQuality
+            self.resetStability()
+            if let image {
+                // Keep the shutter locked until ScanFlow starts the camera again.
+                DispatchQueue.main.async { self.onPhoto?(image, quality) }
+            } else {
+                self.busy = false
+                self.readyAt = Date().addingTimeInterval(1)
+            }
         }
     }
 }
@@ -1041,6 +1092,9 @@ struct Preview: UIViewRepresentable {
         if let layer = v.layer as? AVCaptureVideoPreviewLayer {
             layer.session = session
             layer.videoGravity = .resizeAspect
+            if let connection = layer.connection, connection.isVideoRotationAngleSupported(90) {
+                connection.videoRotationAngle = 90
+            }
         }
         return v
     }

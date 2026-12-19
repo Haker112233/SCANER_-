@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nps-2-scan-validation
+  group: nps-2-final-check
   cancel-in-progress: true
 jobs:
   simulator:
@@ -151,6 +151,16 @@ jobs:
                   let copy = PDFDocument(data: typed)
                   results["edited_pdf"] = (copy?.pageCount ?? 0) > 1 && copy?.string?.contains("456") == true
                   do {
+                      let other = root.appendingPathComponent("second", isDirectory: true)
+                      try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+                      let first = try LibraryBackup.synchronize([normal], root: root, folder: root)
+                      let conflict = other.appendingPathComponent("normal.pdf")
+                      try FileManager.default.copyItem(at: pair, to: conflict)
+                      let sync = try LibraryBackup.synchronize([conflict], root: other, folder: root)
+                      let otherFiles = try FileManager.default.contentsOfDirectory(at: other, includingPropertiesForKeys: nil)
+                      let repeated = try LibraryBackup.synchronize(otherFiles, root: other, folder: root)
+                      results["sync_both_ways"] = first.entries.count == 1 && sync.entries.count == 2 && otherFiles.count == 2
+                      results["sync_repeat"] = repeated.entries.isEmpty && PDFDocument(url: conflict)?.pageCount == 1
                       var folders = LibraryFolders()
                       folders.names = ["Tests"]
                       folders.membership = ["normal.pdf":"Tests"]
@@ -233,7 +243,7 @@ jobs:
           from pathlib import Path
           root=Path('reports')
           results=json.loads((root/'results.json').read_text())
-          expected=['vision_table','margin_object','clean_margin','white_paper','book_offsets','book_straightened','table_columns','edited_pdf','backup_restore','backup_validation','fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
+          expected=['sync_both_ways','sync_repeat','vision_table','margin_object','clean_margin','white_paper','book_offsets','book_straightened','table_columns','edited_pdf','backup_restore','backup_validation','fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
           for ext, part in [('docx','word/document.xml'),('xlsx','xl/worksheets/sheet1.xml'),('pptx','ppt/slides/slide1.xml')]:
               try:
                   with zipfile.ZipFile(root/f'sample.{ext}') as z:

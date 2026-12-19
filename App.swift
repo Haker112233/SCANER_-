@@ -3066,7 +3066,7 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
             .toolbar { homeToolbar }
-            .sheet(isPresented: $showBackup) {
+            .sheet(isPresented: $showBackup, onDismiss: reload) {
                 BackupPanel(files: files, folders: folders, favorites: favorites, installed: didRestore)
             }
             .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }

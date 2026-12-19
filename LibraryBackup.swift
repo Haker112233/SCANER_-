@@ -112,6 +112,48 @@ enum LibraryBackup {
         return Receipt(name: folder.lastPathComponent, entries: entries, folders: manifest.folders)
     }
 
+    // Additive reconciliation by contents, never by file timestamp. A revised
+    // PDF keeps both versions. Deletions are deliberately not propagated.
+    static func synchronize(_ files: [URL], root: URL, folder: URL) throws -> Receipt {
+        let cloud = folder.lastPathComponent == "NPS Sync" ? folder : folder.appendingPathComponent("NPS Sync", isDirectory: true)
+        if !fm.fileExists(atPath: cloud.path) { try fm.createDirectory(at: cloud, withIntermediateDirectories: false) }
+        let info = try cloud.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard info.isDirectory == true, info.isSymbolicLink != true else { throw CocoaError(.fileReadCorruptFile) }
+        let remote = try fm.contentsOfDirectory(at: cloud, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)
+            .filter { $0.pathExtension.lowercased() == "pdf" }
+        func indexed(_ urls: [URL]) throws -> [Data: URL] {
+            var result: [Data: URL] = [:]
+            for url in urls.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                let key = try digest(regular(url))
+                result[key] = url
+            }
+            return result
+        }
+        let here = try indexed(files)
+        let there = try indexed(remote)
+        var added = [Entry]()
+        func transfer(_ item: URL, _ hash: Data, to dir: URL) throws {
+            var target = dir.appendingPathComponent(item.lastPathComponent)
+            if fm.fileExists(atPath: target.path) {
+                let prefix = String(item.deletingPathExtension().lastPathComponent.prefix(42))
+                let name = prefix.utf8.count <= 190 ? prefix : "NPS"
+                target = dir.appendingPathComponent(name + "-" + UUID().uuidString + ".pdf")
+            }
+            let stage = dir.appendingPathComponent(".nps-" + UUID().uuidString + ".pdf")
+            defer { try? fm.removeItem(at: stage) }
+            try fm.copyItem(at: item, to: stage)
+            guard try digest(regular(stage)) == hash, autoreleasepool(invoking: { PDFDocument(url: stage) != nil }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try fm.moveItem(at: stage, to: target)
+            added.append(Entry(name: target.lastPathComponent, sha256: hash, folder: nil, favorite: false))
+        }
+        for (hash,url) in here where there[hash] == nil { try transfer(url, hash, to: cloud) }
+        let sent = added.count
+        for (hash,url) in there where here[hash] == nil { try transfer(url, hash, to: root) }
+        return Receipt(name: "↑ \(sent)   ↓ \(added.count-sent)", entries: added, folders: [])
+    }
+
     static func coordinated(_ url: URL, reading: Bool, operation: (URL) throws -> Receipt) throws -> Receipt {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
@@ -140,7 +182,8 @@ struct BackupPanel: View {
     let installed: (LibraryBackup.Receipt) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var importing = false
-    @State private var reading = false
+    private enum Action { case save, restore, sync }
+    @State private var action: Action = .save
     @State private var working = false
     @State private var message = ""
     @State private var problem = false
@@ -156,7 +199,7 @@ struct BackupPanel: View {
                     Text(studio("Выберите папку в iCloud Drive или другом хранилище в «Файлах». Копия содержит PDF, папки и избранное. Черновики не входят.", "Choose iCloud Drive or another folder in Files. Snapshots include PDFs, folders and favorites, excluding drafts."))
                     Text(studio("Копия создаётся вручную. PDF и названия доступны всем, у кого есть доступ к папке. Проверьте загрузку в «Файлах».", "Manual snapshots. Anyone with access to this folder can read file names and unprotected PDFs. Check upload status in Files."))
                         .font(.footnote).foregroundStyle(.secondary)
-                    Button { reading = false; importing = true } label: {
+                    Button { action = .save; importing = true } label: {
                         Label(studio("Сохранить копию","Save snapshot") + " · \(files.count) PDF", systemImage: "arrow.up.doc")
                     }.disabled(files.isEmpty)
                     if lastDate > 0 {
@@ -164,19 +207,28 @@ struct BackupPanel: View {
                     }
                 }
                 Section {
-                    Button { reading = true; importing = true } label: {
+                    Button { action = .restore; importing = true } label: {
                         Label(studio("Восстановить из папки","Restore snapshot"), systemImage: "arrow.down.doc")
                     }.disabled(restored)
                     Text(studio("Выберите папку NPS с файлом NPS-library.json. Одноимённые документы будут добавлены с номером. Открывайте только свои копии.", "Select the NPS folder containing NPS-library.json. Duplicate names get numbered. Only open trusted snapshots."))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                if working { ProgressView(AppLanguage.text("working")) }
+                Section {
+                    Button { action = .sync; importing = true } label: {
+                        Label(studio("Синхронизировать PDF","Sync PDFs"), systemImage: "arrow.triangle.2.circlepath.icloud")
+                    }
+                    Text(studio("Выберите одну и ту же личную папку на каждом устройстве. NPS отправит все PDF в NPS Sync и добавит оттуда новые. Обе версии сохраняются. Удалённые на одном устройстве файлы могут появиться снова.", "Choose the same private folder on each device. All PDFs are shared via NPS Sync. Both versions are kept. Files deleted on one device can return."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if !message.isEmpty {
                     Label(message, systemImage: problem ? "exclamationmark.triangle" : "checkmark.circle.fill")
                         .foregroundStyle(problem ? Color.orange : Color.green)
                 }
             }
             .disabled(working)
+            .overlay {
+                if working { ProgressView(AppLanguage.text("working")).padding().background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)) }
+            }
             .toolbar { Button(AppLanguage.text("done")) { dismiss() }.disabled(working) }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.folder]) { result in
                 do { start(try result.get()) }
@@ -188,21 +240,23 @@ struct BackupPanel: View {
     private func start(_ folder: URL) {
         working = true
         message = ""
-        let restore = reading, list = files, groups = folders, starred = favorites
+        let mode = action, list = files, groups = folders, starred = favorites
         Task { @MainActor in
             let result = await runInBackground { Result {
-                try LibraryBackup.coordinated(folder, reading: restore) { url in
-                    if restore { return try LibraryBackup.restore(from: url, into: docs) }
+                try LibraryBackup.coordinated(folder, reading: mode == .restore) { url in
+                    if mode == .sync { return try LibraryBackup.synchronize(list, root: docs, folder: url) }
+                    if mode == .restore { return try LibraryBackup.restore(from: url, into: docs) }
                     return try LibraryBackup.make(at: url, files: list, folders: groups, favorites: starred)
                 }
             } }
             working = false
             switch result {
             case .success(let receipt):
-                if restore { installed(receipt); restored = true }
+                if mode != .save { installed(receipt); restored = mode == .restore }
                 else { lastDate = Date().timeIntervalSince1970 }
                 problem = false
-                message = (restore ? studio("Восстановлено","Restored") : studio("Сохранено","Saved")) + " · \(receipt.entries.count) PDF\n" + receipt.name
+                message = (mode == .restore ? studio("Восстановлено","Restored") : studio("Сохранено","Saved")) + " · \(receipt.entries.count) PDF\n" + receipt.name
+                if mode == .sync { message = "NPS Sync   " + receipt.name }
             case .failure(let error):
                 problem = true
                 message = error.localizedDescription

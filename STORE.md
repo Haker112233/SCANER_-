@@ -20,7 +20,7 @@
 
 ## Ссылки для проверки перед публикацией
 
-- [Поддержка](https://github.com/Haker112233/SCANER_-/blob/release/nps-2.0/SUPPORT.md)
-- [Конфиденциальность](https://github.com/Haker112233/SCANER_-/blob/release/nps-2.0/PRIVACY.md)
+- [Поддержка](https://github.com/Haker112233/SCANER_-/blob/release/nps-2.1/SUPPORT.md)
+- [Конфиденциальность](https://github.com/Haker112233/SCANER_-/blob/release/nps-2.1/PRIVACY.md)
 
 Убедитесь, что ссылки останутся публичными после объединения ветки. Проверьте доступность названия в App Store Connect.

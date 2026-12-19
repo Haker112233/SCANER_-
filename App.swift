@@ -1044,9 +1044,20 @@ struct Page {
             let a = p[Page.edges[i].0], b = p[Page.edges[i].1]
             return hypot(b.x - a.x, b.y - a.y)
         }
-        let avgW = (edgeLens[0] + edgeLens[2]) / 2
-        let avgH = (edgeLens[1] + edgeLens[3]) / 2
-        let skew = max(avgW, avgH) / max(1, min(avgW, avgH)) // 1 = ровный, >1.3 — сильный угол
+        // Aspect ratio alone is not perspective distortion: a flat receipt is
+        // naturally long and should not receive excessive sharpening.
+        let widthSkew = max(edgeLens[0], edgeLens[2]) / max(1, min(edgeLens[0], edgeLens[2]))
+        let heightSkew = max(edgeLens[1], edgeLens[3]) / max(1, min(edgeLens[1], edgeLens[3]))
+        var angleSkew: CGFloat = 0
+        for i in 0..<4 {
+            let a = p[(i + 3) % 4], b = p[i], c = p[(i + 1) % 4]
+            let u = CGPoint(x: a.x - b.x, y: a.y - b.y)
+            let v = CGPoint(x: c.x - b.x, y: c.y - b.y)
+            let dot = abs(u.x * v.x + u.y * v.y)
+            let magnitude = max(1, hypot(u.x, u.y) * hypot(v.x, v.y))
+            angleSkew = max(angleSkew, min(1, dot / magnitude))
+        }
+        let skew = max(max(widthSkew, heightSkew), 1 + angleSkew)
 
         let fix = CIFilter.perspectiveCorrection()
         fix.inputImage = input
@@ -1061,7 +1072,8 @@ struct Page {
             let size = outputSize(w, h)
             let scaled = corrected.transformed(by: CGAffineTransform(scaleX: size.width / corrected.extent.width,
                                                                      y: size.height / corrected.extent.height))
-            out = scaled.cropped(to: scaled.extent.insetBy(dx: 2, dy: 2).integral)
+            // Preserve the selected border rather than shaving pixels off every side.
+            out = scaled.cropped(to: scaled.extent.integral)
         }
 
         if filter != .original {
@@ -1655,7 +1667,7 @@ struct ScanFlow: View {
         .alert(AppLanguage.text("id.pair.title"), isPresented: $confirmIDPair) {
             Button(AppLanguage.text("id.pair.one")) { Task { await savePDF(pairedID: true) } }
             Button(AppLanguage.text("id.pair.separate")) { Task { await savePDF() } }
-            Button(AppLanguage.text("cancel"), role: .cancel) {}
+            Button(AppLanguage.text("cancel"), role: .cancel) { if current == nil { camera.start() } }
         } message: { Text(AppLanguage.text("id.pair.note")) }
         .alert(AppLanguage.text("exit.unsaved"), isPresented: $confirmExit) {
             Button(AppLanguage.text("leave.draft")) {

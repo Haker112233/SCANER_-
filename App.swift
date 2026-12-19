@@ -1953,7 +1953,7 @@ struct ScanFlow: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-                .foregroundStyle(destructive ? Color.red : Color.cyan)
+                .foregroundStyle(Color.cyan)
                 .frame(width: 44, height: 34).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
                 Text(title).font(.caption2)
             }.frame(minWidth: 64, minHeight: 44)
@@ -5472,7 +5472,7 @@ struct ScanModeTools: View {
         Button(action: action) {
             VStack(spacing: 5) {
                 Image(systemName: symbol).font(.system(size: 18, weight: .medium))
-                .foregroundStyle(destructive ? Color.red : Color.cyan)
+                .foregroundStyle(active ? Color.cyan : Color.primary)
                 .frame(width: 44, height: 34).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
                 Text(title).font(.caption2)
             }

@@ -2018,8 +2018,9 @@ struct ScanFlow: View {
     private func zoomButton(_ value: CGFloat, title: String, mm: Int? = nil) -> some View {
         let selected = abs(camera.zoom-value) < 0.012
         return Button {
-            if value == 1 && selected, let next = camera.lens.focalLengths.first(where: { $0 > camera.lens.mainMM }) {
-                camera.setZoom(CGFloat(next)/CGFloat(camera.lens.mainMM))
+            let mmStops = [1.0 as CGFloat] + camera.lens.focalLengths.filter { $0 > camera.lens.mainMM }.map { CGFloat($0)/CGFloat(camera.lens.mainMM) }
+            if value == 1, let index = mmStops.firstIndex(where: { abs($0 - camera.zoom) < 0.012 }) {
+                camera.setZoom(mmStops[(index + 1) % mmStops.count])
             } else { camera.setZoom(value) }
             UISelectionFeedbackGenerator().selectionChanged()
         } label: {
@@ -4932,7 +4933,7 @@ struct PageItem: Identifiable {
     let image: UIImage
 }
 
-/// Native drag/drop filmstrip: a long hold lifts a page; no context menu is installed.
+/// Local press-and-drag strip. Ordinary swipes still scroll horizontally.
 struct PageFilmstrip: UIViewControllerRepresentable {
     let pages: [PDFPage]
     let currentIndex: Int
@@ -4952,13 +4953,10 @@ struct PageFilmstrip: UIViewControllerRepresentable {
 }
 
 final class PageStripController: UIViewController, UICollectionViewDataSource,
-                                 UICollectionViewDelegate, UICollectionViewDragDelegate,
-                                 UICollectionViewDropDelegate, UIDropInteractionDelegate {
+                                 UICollectionViewDelegate {
     private var model: PageFilmstrip?
     private var pages: [PDFPage] = []
     private var dragging = false
-    private var applyingMove = false
-    private let dragOwner = UUID()
     private var trashHighlighted = false
     private var selectedID: ObjectIdentifier?
     private let trash = UILabel()
@@ -4972,12 +4970,9 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         collection.backgroundColor = .clear
         collection.showsHorizontalScrollIndicator = false
         collection.alwaysBounceHorizontal = true
-        collection.dragInteractionEnabled = true
-        collection.reorderingCadence = .immediate
+        collection.dragInteractionEnabled = false
         collection.dataSource = self
         collection.delegate = self
-        collection.dragDelegate = self
-        collection.dropDelegate = self
         collection.register(UICollectionViewCell.self, forCellWithReuseIdentifier: "page")
         return collection
     }()
@@ -4996,7 +4991,11 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         trash.layer.cornerRadius = 10
         trash.clipsToBounds = true
         trash.isUserInteractionEnabled = true
-        trash.addInteraction(UIDropInteraction(delegate: self))
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(holdPage(_:)))
+        hold.minimumPressDuration = 0.34
+        hold.allowableMovement = 18
+        hold.cancelsTouchesInView = true
+        view.addGestureRecognizer(hold)
         view.addSubview(collection)
         view.addSubview(trash)
         NSLayoutConstraint.activate([
@@ -5019,8 +5018,8 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         let changed = pages.map(ObjectIdentifier.init) != value.pages.map(ObjectIdentifier.init)
         let visibleChanged = nextID != selectedID
         model = value
-        collection.dragInteractionEnabled = value.enabled
-        if !dragging && !applyingMove {
+        if dragging && (!value.enabled || changed) { finishLift() }
+        if !dragging {
             pages = value.pages
             selectedID = nextID
             // Reconfigure visible thumbnails too: rotation can change without page identity changing.
@@ -5062,6 +5061,7 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
             }
         }.margins(.all, 0)
         cell.accessibilityIdentifier = "page-" + String(indexPath.item + 1)
+        cell.alpha = dragging && indexPath.item == originIndex ? 0.2 : 1
         cell.isAccessibilityElement = true
         cell.accessibilityLabel = AppLanguage.format("page.number", indexPath.item + 1)
         cell.accessibilityTraits = current ? [.button, .selected] : [.button]
@@ -5086,75 +5086,137 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         guard !dragging, model?.enabled == true else { return }
         model?.open(indexPath.item)
     }
-    func collectionView(_ collectionView: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool { true }
-    func collectionView(_ collectionView: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
-        guard model?.enabled == true, pages.indices.contains(indexPath.item) else { return [] }
-        let item = UIDragItem(itemProvider: NSItemProvider(object: "NPS-page" as NSString))
-        item.localObject = pages[indexPath.item]
-        session.localContext = dragOwner
-        return [item]
+    // Work in strip coordinates, independent of scrolling offsets. A drop uses
+    // the final page slot rather than UIKit's ambiguous "insert before" index.
+    private var originIndex: Int?
+    private var floatingPage: UIView?
+    private var finger = CGPoint.zero
+    private var edgeTimer: Timer?
+    private let marker = UIView()
+
+    private func destination(at point: CGPoint) -> Int? {
+        guard collection.frame.contains(point), !pages.isEmpty else { return nil }
+        let p = collection.convert(point, from: view)
+        if let item = collection.indexPathForItem(at: p) { return item.item }
+        return collection.indexPathsForVisibleItems.min { a,b in
+            let x = collection.layoutAttributesForItem(at: a)?.center.x ?? 0
+            let y = collection.layoutAttributesForItem(at: b)?.center.x ?? 0
+            return abs(x-p.x) < abs(y-p.x)
+        }?.item
     }
-    func collectionView(_ collectionView: UICollectionView, itemsForAddingTo session: UIDragSession, at indexPath: IndexPath, point: CGPoint) -> [UIDragItem] { [] }
-    func collectionView(_ collectionView: UICollectionView, dragSessionWillBegin session: UIDragSession) {
-        dragging = true
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        updateTrash()
-    }
-    func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
-        dragging = false; trashHighlighted = false
-        updateTrash()
-        if let model, !applyingMove, model.pages.map(ObjectIdentifier.init) == pages.map(ObjectIdentifier.init) {
-            configure(model)
+
+    private func updateLift() {
+        let overTrash = pages.count > 1 && trash.frame.contains(finger)
+        if overTrash != trashHighlighted {
+            trashHighlighted = overTrash
+            updateTrash()
+            UISelectionFeedbackGenerator().selectionChanged()
         }
-    }
-    private func localPage(_ session: UIDropSession) -> PDFPage? {
-        guard model?.enabled == true, session.localDragSession?.localContext as? UUID == dragOwner,
-              session.items.count == 1, let page = session.items.first?.localObject as? PDFPage,
-              pages.contains(where: { $0 === page }) else { return nil }
-        return page
-    }
-    func collectionView(_ collectionView: UICollectionView, canHandle session: UIDropSession) -> Bool { localPage(session) != nil }
-    func collectionView(_ collectionView: UICollectionView, dropSessionDidUpdate session: UIDropSession, withDestinationIndexPath destinationIndexPath: IndexPath?) -> UICollectionViewDropProposal {
-        UICollectionViewDropProposal(operation: localPage(session) == nil ? .forbidden : .move, intent: .insertAtDestinationIndexPath)
-    }
-    func collectionView(_ collectionView: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
-        guard let page = localPage(coordinator.session), let source = pages.firstIndex(where: { $0 === page }),
-              let item = coordinator.items.first else { return }
-        let destination = min(max(0, coordinator.destinationIndexPath?.item ?? pages.count - 1), pages.count - 1)
-        movePage(from: source, to: destination)
-        coordinator.drop(item.dragItem, toItemAt: IndexPath(item: destination, section: 0))
-    }
-    private func movePage(from source: Int, to destination: Int) {
-        guard model?.enabled == true, source != destination, !applyingMove, pages.indices.contains(source), pages.indices.contains(destination) else { return }
-        applyingMove = true
-        let page = pages.remove(at: source)
-        pages.insert(page, at: destination)
-        collection.performBatchUpdates {
-            collection.moveItem(at: IndexPath(item: source, section: 0), to: IndexPath(item: destination, section: 0))
-        } completion: { [weak self] _ in
-            guard let self else { return }
-            self.applyingMove = false
-            self.model?.reorder(self.pages)
-            // The SwiftUI model still has the old page order until the next render pass.
-            // Reconfigure only from the fresh model supplied by updateUIViewController.
-            if !self.dragging { self.collection.reloadData() }
+        floatingPage?.center = CGPoint(x: finger.x, y: finger.y - (overTrash ? 52 : 20))
+        floatingPage?.alpha = overTrash ? 0.6 : 0.93
+        marker.isHidden = true
+        for path in collection.indexPathsForVisibleItems {
+            collection.cellForItem(at: path)?.alpha = path.item == originIndex ? 0.2 : 1
         }
+        guard let source = originIndex, let dest = destination(at: finger), dest != source,
+              let layout = collection.layoutAttributesForItem(at: IndexPath(item: dest, section: 0)) else { return }
+        let rect = view.convert(layout.frame, from: collection)
+        let x = dest < source ? rect.minX - 6 : rect.maxX + 2
+        marker.frame = CGRect(x: x, y: rect.minY, width: 4, height: rect.height)
+        marker.isHidden = false
     }
-    // A separate drop target makes dropping on the bin explicit; hovering never deletes.
-    func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool { localPage(session) != nil }
-    func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
-        let allowed = pages.count > 1 && localPage(session) != nil
-        trashHighlighted = allowed; updateTrash()
-        return UIDropProposal(operation: allowed ? .move : .forbidden)
+
+    private func scrollAtEdge() {
+        guard dragging, collection.frame.contains(finger) else { return }
+        let inset: CGFloat = 38
+        let speed = max(0, finger.x - collection.frame.maxX + inset) - max(0, inset - finger.x)
+        guard speed != 0 else { return }
+        let limit = max(0,collection.contentSize.width-collection.bounds.width)
+        let next = min(limit,max(0,collection.contentOffset.x + speed*0.42))
+        guard next != collection.contentOffset.x else { return }
+        collection.setContentOffset(CGPoint(x: next,y: 0), animated: false)
+        collection.layoutIfNeeded()
+        updateLift()
     }
-    func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) { trashHighlighted = false; updateTrash() }
-    func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
-        guard pages.count > 1, let page = localPage(session) else { return }
+
+    private func finishLift() {
+        edgeTimer?.invalidate()
+        edgeTimer = nil
+        marker.removeFromSuperview()
+        floatingPage?.removeFromSuperview()
+        floatingPage = nil
+        originIndex = nil
+        dragging = false
+        collection.isScrollEnabled = true
         trashHighlighted = false
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        model?.delete(page)
+        for cell in collection.visibleCells { cell.alpha = 1 }
+        updateTrash()
     }
-    func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) { trashHighlighted = false; updateTrash() }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        finishLift()
+    }
+
+    @objc private func holdPage(_ recognizer: UILongPressGestureRecognizer) {
+        finger = recognizer.location(in: view)
+        switch recognizer.state {
+        case .began:
+            guard model?.enabled == true, pages.count > 1,
+                  let path = collection.indexPathForItem(at: recognizer.location(in: collection)),
+                  let cell = collection.cellForItem(at: path) else { return }
+            dragging = true
+            collection.isScrollEnabled = false
+            originIndex = path.item
+            let lift = cell.snapshotView(afterScreenUpdates: false) ?? UIView(frame: cell.bounds)
+            lift.isUserInteractionEnabled = false
+            lift.layer.shadowOpacity = 0.4
+            lift.layer.shadowRadius = 9
+            lift.layer.shadowOffset = CGSize(width: 0,height: 3)
+            lift.transform = CGAffineTransform(scaleX: 1.07,y: 1.07)
+            marker.backgroundColor = .systemCyan
+            marker.layer.cornerRadius = 2
+            view.addSubview(marker)
+            view.addSubview(lift)
+            floatingPage = lift
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            updateTrash()
+            updateLift()
+            let timer = Timer(timeInterval: 1.0/30, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.scrollAtEdge() }
+            }
+            edgeTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        case .changed:
+            if dragging { updateLift() }
+        case .ended:
+            guard let source = originIndex else { return }
+            let dest = destination(at: finger)
+            let deleting = trash.frame.contains(finger)
+            finishLift()
+            guard model?.enabled == true, pages.indices.contains(source) else { return }
+            if deleting && pages.count > 1 {
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                model?.delete(pages[source])
+            } else if let dest {
+                movePage(from: source, to: dest)
+            }
+        case .failed, .cancelled: finishLift()
+        default: break
+        }
+    }
+
+    private func movePage(from source: Int, to destination: Int) {
+        guard model?.enabled == true, source != destination, pages.indices.contains(source),
+              pages.indices.contains(destination) else { return }
+        var result = pages
+        let lifted = result.remove(at: source)
+        result.insert(lifted, at: destination)
+        // Commit before refreshing the thumbnails so SwiftUI can't replay the old order.
+        model?.reorder(result)
+        UISelectionFeedbackGenerator().selectionChanged()
+    }
+
 }
 
 private struct FileRowFramesKey: PreferenceKey {

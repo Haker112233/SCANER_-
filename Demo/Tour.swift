@@ -34,17 +34,21 @@ final class Tour: XCTestCase {
         _ = find(doc).waitForExistence(timeout: 10)
         mark("library \(app.frame)")
         pause(1.2)
+        XCTAssertTrue(find(doc).exists)
         if tap(doc) {
             mark("filmstrip")
             print(app.debugDescription.prefix(7500))
             tap("page-2")
             drag("page-2","page-1")
-            if find("undo-pages").exists && !find("undo-pages").isEnabled { tap("page-back") }
+            XCTAssertTrue(find("undo-pages").isEnabled, "Drag must change the order")
+            XCTAssertTrue(find("page-1").isSelected, "The selected second page should now be first")
             tap("page-3")
             drag("page-3","page-bin")
-            if !app.alerts.firstMatch.exists { tap("delete-current") }
+            XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 3))
             if app.alerts.firstMatch.exists { tap("Да") }
-            if find("undo-pages").exists && find("undo-pages").isEnabled { tap("undo-pages") }
+            XCTAssertFalse(find("page-4").exists)
+            tap("undo-pages")
+            XCTAssertTrue(find("page-4").exists)
             tap("page-1")
             tap("pdf-rotate.right")
             tap("pdf-rotate.left")
@@ -56,11 +60,24 @@ final class Tour: XCTestCase {
             }
             if tap("ocr",1.4) {
                 tap("Таблица",3.4)
+                _ = app.textFields.firstMatch.waitForExistence(timeout: 24)
                 if app.alerts.firstMatch.exists { tap("OK") }
-                if tap("Экспорт") { app.coordinate(withNormalizedOffset:CGVector(dx:0.15,dy:0.23)).tap();pause() }
+                if tap("ocr-export") { app.coordinate(withNormalizedOffset:CGVector(dx:0.15,dy:0.23)).tap();pause() }
                 tap("Закрыть")
             }
             tap("library-home")
+            if tap(doc) {
+                tap("page-2")
+                tap("toggle-pages")
+                tap("toggle-pages")
+                if tap("pdf-signature") {
+                    let start = app.coordinate(withNormalizedOffset:CGVector(dx:0.23,dy:0.41))
+                    start.press(forDuration:0.18,thenDragTo:app.coordinate(withNormalizedOffset:CGVector(dx:0.69,dy:0.35)))
+                    pause()
+                    tap("Отмена")
+                }
+                tap("library-home")
+            }
         }
         if !find("open-camera").exists { app.terminate(); app.launch();pause() }
         if tap("open-camera") {

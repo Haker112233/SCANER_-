@@ -235,7 +235,7 @@ struct TextSheet: View {
             }
             Button("TXT") { export("txt", .plainText) { Data($0.utf8) } }
         } label: { Label(AppLanguage.text("export"), systemImage: "square.and.arrow.up") }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.borderedProminent).accessibilityIdentifier("ocr-export")
     }
 
     private var editor: some View {

@@ -486,7 +486,8 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
 
 /// Режим «Книга»: ищем тень корешка внутри рамки и обрезаем по ней, оставляя страницу в центре кадра.
 /// side: сторона, где оказался корешок (1 правая, 3 левая), nil — корешок не найден.
-func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: Int?) {
+func detectedGutter(_ quad: [CGPoint], in cg: CGImage, centered: Bool = false) -> (top: CGPoint, bottom: CGPoint)? {
+    guard quad.count == 4, cg.width > 0, cg.height > 0 else { return nil }
     let width = 600, height = max(1, 600 * cg.height / max(1, cg.width))
     var gray = [UInt8](repeating: 0, count: width * height)
     gray.withUnsafeMutableBytes { buffer in
@@ -524,10 +525,11 @@ func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: 
             smooth[r * columns + c] = brightest
         }
     }
-    var bestScore = 10 // минимальный провал яркости, иначе это не корешок
+    var bestScore = centered ? 18 : 10 // Require stronger evidence for automatic spread splitting.
     var best: (top: CGFloat, bottom: CGFloat)?
     var dips = [Int](repeating: 0, count: rows)
-    for c in 24..<276 {
+    let candidateColumns = centered ? 105..<195 : 24..<276
+    for c in candidateColumns {
         for slant in stride(from: -18, through: 18, by: 2) {
             for r in 0..<rows {
                 let shift: Double = Double(slant) * (Double(r) / Double(rows - 1) - 0.5)
@@ -545,11 +547,17 @@ func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: 
             }
         }
     }
-    guard let line = best else { return (quad, nil) }
+    guard let line = best else { return nil }
     let top = lerp(quad[0], quad[1], min(1, max(0, line.top)))
     let bottom = lerp(quad[3], quad[2], min(1, max(0, line.bottom)))
-    let t = abs(bottom.y - top.y) > 0.001 ? (0.5 - top.y) / (bottom.y - top.y) : 0.5
-    let gutterX = lerp(top, bottom, min(1, max(0, t))).x
+    return (top, bottom)
+}
+
+func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: Int?) {
+    guard let gutter = detectedGutter(quad, in: cg) else { return (quad, nil) }
+    let top = gutter.top, bottom = gutter.bottom
+    let t = abs(bottom.y - top.y) > 0.001 ? min(1, max(0, (0.5 - top.y) / (bottom.y - top.y))) : 0.5
+    let gutterX = top.x + (bottom.x - top.x) * t
     if gutterX > 0.5 { return ([quad[0], top, bottom, quad[3]], 1) }
     return ([top, quad[1], quad[2], bottom], 3)
 }
@@ -1999,16 +2007,19 @@ struct ScanFlow: View {
             let original = upright(image)
             // Keep the whole frame across both halves. Each side retains the full
             // source so the user can move the gutter or other boundaries later.
+            let frame = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0),
+                         CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+            let gutter = original.cgImage.flatMap { detectedGutter(frame, in: $0, centered: true) }
+            let top = gutter?.top ?? CGPoint(x: 0.5, y: 0)
+            let bottom = gutter?.bottom ?? CGPoint(x: 0.5, y: 1)
             var left = Page(existing: original)
-            left.quad = [CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0),
-                         CGPoint(x: 0.5, y: 1), CGPoint(x: 0, y: 1)]
+            left.quad = [frame[0], top, bottom, frame[3]]
             left.curved = true
             left.sharpen = true
             left.filter = ScanFilter(rawValue: UserDefaults.standard.integer(forKey: "filter")) ?? .document
             left.zoom = zoom
             var right = left
-            right.quad = [CGPoint(x: 0.5, y: 0), CGPoint(x: 1, y: 0),
-                          CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 1)]
+            right.quad = [top, frame[1], frame[2], bottom]
             let savedLeft = DraftPageStore.save(left, to: leftURL)
             let savedRight = savedLeft && DraftPageStore.save(right, to: rightURL)
             if !savedRight {

@@ -3912,6 +3912,89 @@ struct PDFProtectionSheet: View {
     }
 }
 
+enum OfficeTextExport {
+    static let wordType = UTType("org.openxmlformats.wordprocessingml.document") ?? UTType(filenameExtension: "docx") ?? .data
+
+    private static func escape(_ text: String) -> String {
+        var result = ""
+        for scalar in text.unicodeScalars {
+            let n = scalar.value
+            guard n == 9 || n == 10 || n == 13 || (32...0xD7FF).contains(n)
+                || (0xE000...0xFFFD).contains(n) || (0x10000...0x10FFFF).contains(n) else { continue }
+            switch n {
+            case 38: result += "&amp;"
+            case 60: result += "&lt;"
+            case 62: result += "&gt;"
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
+    static func word(_ text: String) -> Data {
+        let paragraphs = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n").map { line in
+                "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(line)
+                    + "</w:t></w:r></w:p>"
+            }.joined()
+        let document = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
+            + paragraphs + "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>"
+        let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"
+        let relationships = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"
+        return storedZip([("[Content_Types].xml", types), ("_rels/.rels", relationships), ("word/document.xml", document)])
+    }
+
+    private static func storedZip(_ entries: [(String, String)]) -> Data {
+        func u16(_ value: UInt16, _ output: inout Data) {
+            output.append(UInt8(truncatingIfNeeded: value))
+            output.append(UInt8(truncatingIfNeeded: value >> 8))
+        }
+        func u32(_ value: UInt32, _ output: inout Data) {
+            u16(UInt16(truncatingIfNeeded: value), &output)
+            u16(UInt16(truncatingIfNeeded: value >> 16), &output)
+        }
+        func crc32(_ data: Data) -> UInt32 {
+            var crc: UInt32 = 0xffffffff
+            for byte in data {
+                crc ^= UInt32(byte)
+                for _ in 0..<8 { crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320 : 0) }
+            }
+            return crc ^ 0xffffffff
+        }
+        var archive = Data()
+        var central = Data()
+        for (name, text) in entries {
+            let filename = Data(name.utf8)
+            let bytes = Data(text.utf8)
+            let checksum = crc32(bytes)
+            let size = UInt32(bytes.count)
+            let offset = UInt32(archive.count)
+            u32(0x04034b50, &archive)
+            for field in [20, 0, 0, 0, 33] as [UInt16] { u16(field, &archive) }
+            for field in [checksum, size, size] { u32(field, &archive) }
+            u16(UInt16(filename.count), &archive); u16(0, &archive)
+            archive.append(filename); archive.append(bytes)
+
+            u32(0x02014b50, &central)
+            for field in [20, 20, 0, 0, 0, 33] as [UInt16] { u16(field, &central) }
+            for field in [checksum, size, size] { u32(field, &central) }
+            u16(UInt16(filename.count), &central)
+            for _ in 0..<4 { u16(0, &central) }
+            u32(0, &central); u32(offset, &central)
+            central.append(filename)
+        }
+        let start = UInt32(archive.count)
+        let length = UInt32(central.count)
+        archive.append(central)
+        u32(0x06054b50, &archive)
+        u16(0, &archive); u16(0, &archive)
+        u16(UInt16(entries.count), &archive); u16(UInt16(entries.count), &archive)
+        u32(length, &archive); u32(start, &archive); u16(0, &archive)
+        return archive
+    }
+}
+
 struct OCRTextFile: FileDocument {
     static var readableContentTypes: [UTType] { [.plainText] }
     let text: String
@@ -3931,6 +4014,19 @@ struct OCRTextFile: FileDocument {
     }
 }
 
+struct OCRWordFile: FileDocument {
+    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
 struct TextSheet: View {
     let original: String
     let filename: String
@@ -3938,6 +4034,8 @@ struct TextSheet: View {
     @State private var edited: String
     @State private var exporting = false
     @State private var exportFailed = false
+    @State private var exportingWord = false
+    @State private var wordFile: OCRWordFile?
     @Environment(\.dismiss) private var dismiss
 
     init(text: String, filename: String, warning: String?) {
@@ -3969,6 +4067,16 @@ struct TextSheet: View {
                         Label(AppLanguage.text("ocr.export.txt"), systemImage: "doc.badge.arrow.up")
                     }
                     .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Word (.docx)") {
+                        wordFile = OCRWordFile(data: OfficeTextExport.word(edited))
+                        exportingWord = true
+                    }
+                    .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .fileExporter(isPresented: $exportingWord, document: wordFile,
+                                  contentType: OfficeTextExport.wordType, defaultFilename: filename + ".docx") { result in
+                        wordFile = nil
+                        if case .failure = result { exportFailed = true }
+                    }
                 }
             }
             .padding()

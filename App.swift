@@ -176,6 +176,11 @@ enum AppLanguage {
         "add.fail.n": ["Не удалось добавить фото: %d", "Photos not added: %d", "Fotos no añadidas: %d", "Photos non ajoutées : %d", "Nicht hinzugefügt: %d", "Foto non aggiunte: %d", "Fotos não adicionadas: %d", "未添加照片数：%d", "追加できない写真：%d", "صور لم تُضف: %d"],
         "ocr.partial": ["⚠️ Не распознано страниц: %d", "⚠️ Pages not recognized: %d", "⚠️ Páginas sin reconocer: %d", "⚠️ Pages non reconnues : %d", "⚠️ Nicht erkannt: %d", "⚠️ Pagine non riconosciute: %d", "⚠️ Páginas não reconhecidas: %d", "⚠️ 未识别页数：%d", "⚠️ 認識できないページ：%d", "⚠️ صفحات لم تُقرأ: %d"],
         "ocr.fail": ["Не получилось распознать текст.", "Text recognition failed.", "No se pudo reconocer el texto.", "Échec de la reconnaissance.", "Texterkennung fehlgeschlagen.", "Riconoscimento non riuscito.", "Falha no reconhecimento.", "文字识别失败。", "文字を認識できません。", "تعذّر التعرّف على النص."],
+        "pdf.protect": ["Защитить PDF паролем", "Password-protect PDF", "Proteger PDF con contraseña", "Protéger le PDF par mot de passe", "PDF mit Passwort schützen", "Proteggi PDF con password", "Proteger PDF com senha", "PDF 密码保护", "PDFをパスワード保護", "حماية PDF بكلمة مرور"],
+        "pdf.password": ["Пароль", "Password", "Contraseña", "Mot de passe", "Passwort", "Password", "Senha", "密码", "パスワード", "كلمة المرور"],
+        "pdf.confirm.password": ["Повторите пароль", "Confirm password", "Confirmar contraseña", "Confirmer le mot de passe", "Passwort bestätigen", "Conferma password", "Confirmar senha", "确认密码", "パスワードを確認", "تأكيد كلمة المرور"],
+        "pdf.protect.note": ["Будет создана отдельная защищённая копия. Оригинал не изменится. Сохраните пароль: приложение его не хранит.", "A separate protected copy will be created. The original is unchanged. Keep your password; the app does not store it.", "Se creará una copia protegida. El original no cambia. Guarda la contraseña.", "Une copie protégée sera créée. L’original reste intact. Conservez le mot de passe.", "Eine geschützte Kopie wird erstellt. Das Original bleibt unverändert. Passwort aufbewahren.", "Verrà creata una copia protetta. L’originale resta intatto. Conserva la password.", "Uma cópia protegida será criada. O original não muda. Guarde a senha.", "将创建受保护的副本，原件不变。请保管密码。", "保護されたコピーを作成します。原本は変更されません。パスワードは保管してください。", "سيتم إنشاء نسخة محمية دون تغيير الأصل. احتفظ بكلمة المرور."],
+        "pdf.protect.fail": ["Не удалось создать или сохранить защищённую копию.", "Could not create or save the protected copy.", "No se pudo crear o guardar la copia protegida.", "Impossible de créer ou enregistrer la copie protégée.", "Geschützte Kopie konnte nicht erstellt oder gespeichert werden.", "Impossibile creare o salvare la copia protetta.", "Não foi possível criar ou salvar a cópia protegida.", "无法创建或保存受保护的副本。", "保護されたコピーを作成または保存できませんでした。", "تعذّر إنشاء النسخة المحمية أو حفظها."],
         "ocr.edit.note": ["Исправления сохраняются только при экспорте текста; исходный PDF не меняется.", "Edits apply to the exported text only; the original PDF is unchanged.", "Los cambios solo afectan al texto exportado; el PDF original no cambia.", "Les modifications concernent uniquement le texte exporté ; le PDF original reste intact.", "Änderungen gelten nur für den Textexport; das Original-PDF bleibt unverändert.", "Le modifiche riguardano solo il testo esportato; il PDF originale resta invariato.", "As alterações afetam apenas o texto exportado; o PDF original não muda.", "修改仅应用于导出的文本，原始 PDF 不变。", "編集は書き出すテキストにのみ反映され、元のPDFは変更されません。", "تُطبّق التعديلات على النص المصدّر فقط ولا يتغيّر ملف PDF الأصلي."],
         "ocr.export.txt": ["Сохранить TXT", "Save TXT", "Guardar TXT", "Enregistrer TXT", "TXT speichern", "Salva TXT", "Salvar TXT", "保存 TXT", "TXTを保存", "حفظ TXT"],
         "ocr.export.fail": ["Не удалось сохранить текст.", "Could not save text.", "No se pudo guardar el texto.", "Impossible d’enregistrer le texte.", "Text konnte nicht gespeichert werden.", "Impossibile salvare il testo.", "Não foi possível salvar o texto.", "无法保存文本。", "テキストを保存できません。", "تعذّر حفظ النص."],
@@ -3116,6 +3121,7 @@ struct DocumentView: View {
     @State private var scanning = false
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
+    @State private var protectionTarget: PDFProtectionTarget?
     @State private var renamePrompt = false
     @State private var showSearch = false
     @State private var documentName: String
@@ -3232,6 +3238,9 @@ struct DocumentView: View {
     private var documentStage4: some View {
         documentStage3
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
+            .sheet(item: $protectionTarget) { target in
+                PDFProtectionSheet(target: target)
+            }
             .sheet(item: $recognized) { item in
                 TextSheet(text: item.value, filename: currentFileName, warning: item.warning)
             }
@@ -3308,7 +3317,19 @@ struct DocumentView: View {
             }
             .accessibilityLabel(AppLanguage.text("recognize"))
             .disabled(working || pageList.isEmpty)
-            ShareLink(item: activeURL) {
+            Menu {
+                ShareLink(item: activeURL) {
+                    Label(AppLanguage.text("export"), systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    guard let data = holder.view.document?.dataRepresentation() else {
+                        notice = AppLanguage.text("pdf.protect.fail"); return
+                    }
+                    protectionTarget = PDFProtectionTarget(data: data, filename: currentFileName)
+                } label: {
+                    Label(AppLanguage.text("pdf.protect"), systemImage: "lock.doc")
+                }
+            } label: {
                 Image(systemName: "square.and.arrow.up")
             }
             .accessibilityLabel(AppLanguage.text("export"))
@@ -3776,6 +3797,117 @@ struct PDFSearchSheet: View {
                 return li < ri
             }
             searching = false
+        }
+    }
+}
+
+struct PDFProtectionTarget: Identifiable {
+    let id = UUID()
+    let data: Data
+    let filename: String
+}
+
+struct ProtectedPDFFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.pdf] }
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.data = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct PDFProtectionSheet: View {
+    let target: PDFProtectionTarget
+    @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var confirmation = ""
+    @State private var working = false
+    @State private var failed = false
+    @State private var exporting = false
+    @State private var protectedFile: ProtectedPDFFile?
+
+    private var valid: Bool {
+        !password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && password == confirmation
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    SecureField(AppLanguage.text("pdf.password"), text: $password)
+                        .textContentType(.newPassword)
+                    SecureField(AppLanguage.text("pdf.confirm.password"), text: $confirmation)
+                        .textContentType(.newPassword)
+                } footer: {
+                    Text(AppLanguage.text("pdf.protect.note"))
+                }
+                Button(action: prepare) {
+                    if working {
+                        ProgressView()
+                    } else {
+                        Label(AppLanguage.text("save"), systemImage: "lock.doc")
+                    }
+                }
+                .disabled(!valid || working)
+            }
+            .disabled(working)
+            .navigationTitle(AppLanguage.text("pdf.protect"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("cancel")) { dismiss() }.disabled(working)
+                }
+            }
+            .fileExporter(isPresented: $exporting, document: protectedFile,
+                          contentType: .pdf, defaultFilename: target.filename + "-protected") { result in
+                protectedFile = nil
+                switch result {
+                case .success: dismiss()
+                case .failure: failed = true
+                }
+            }
+            .alert(AppLanguage.text("pdf.protect.fail"), isPresented: $failed) {
+                Button(AppLanguage.text("alert.ok"), role: .cancel) {}
+            }
+            .interactiveDismissDisabled(working)
+        }
+    }
+
+    private func prepare() {
+        guard valid, !working else { return }
+        let secret = password
+        let snapshot = target.data
+        working = true
+        Task { @MainActor in
+            let encrypted: Data? = await runInBackground {
+                guard let source = PDFDocument(data: snapshot), !source.isLocked,
+                      source.pageCount > 0,
+                      let data = source.dataRepresentation(options: [
+                        .userPasswordOption: secret,
+                        .ownerPasswordOption: UUID().uuidString
+                      ]),
+                      let verification = PDFDocument(data: data),
+                      verification.isEncrypted, verification.isLocked,
+                      verification.unlock(withPassword: secret),
+                      verification.pageCount == source.pageCount else { return nil }
+                return data
+            }
+            working = false
+            guard let encrypted else { failed = true; return }
+            password = ""
+            confirmation = ""
+            protectedFile = ProtectedPDFFile(data: encrypted)
+            exporting = true
         }
     }
 }

@@ -4333,6 +4333,81 @@ enum OfficeTextExport {
         return storedZip([("[Content_Types].xml", types), ("_rels/.rels", root), ("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", relationships), ("xl/worksheets/sheet1.xml", sheet)])
     }
 
+    static let powerPointType = UTType("org.openxmlformats.presentationml.presentation") ?? UTType(filenameExtension: "pptx") ?? .data
+
+    // Editable text slides, not a visual reproduction of the scanned layout.
+    static func powerPoint(_ text: String) -> Data {
+        let p = "http://schemas.openxmlformats.org/presentationml/2006/main"
+        let a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        let relNS = "http://schemas.openxmlformats.org/package/2006/relationships"
+        let ctNS = "http://schemas.openxmlformats.org/package/2006/content-types"
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        let namespaces = " xmlns:p=\"\(p)\" xmlns:a=\"\(a)\" xmlns:r=\"\(r)\""
+        func relationships(_ items: [(String, String, String)]) -> String {
+            xml + "<Relationships xmlns=\"\(relNS)\">" + items.map {
+                "<Relationship Id=\"\($0.0)\" Type=\"\(r)/\($0.1)\" Target=\"\($0.2)\"/>"
+            }.joined() + "</Relationships>"
+        }
+        let group = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+        let mapping = "<p:clrMap accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" bg1=\"lt1\" bg2=\"lt2\" folHlink=\"folHlink\" hlink=\"hlink\" tx1=\"dk1\" tx2=\"dk2\"/>"
+        let override = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+        let master = xml + "<p:sldMaster\(namespaces)><p:cSld><p:spTree>\(group)</p:spTree></p:cSld>\(mapping)<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst></p:sldMaster>"
+        let layout = xml + "<p:sldLayout\(namespaces) type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\"><p:spTree>\(group)</p:spTree></p:cSld>\(override)</p:sldLayout>"
+        let palette = [("dk1","000000"),("lt1","FFFFFF"),("dk2","243447"),("lt2","F2F2F2"),("accent1","2563EB"),("accent2","0D9488"),("accent3","D97706"),("accent4","7C3AED"),("accent5","DC2626"),("accent6","475569"),("hlink","0000FF"),("folHlink","800080")]
+        let colors = palette.map { "<a:\($0.0)><a:srgbClr val=\"\($0.1)\"/></a:\($0.0)>" }.joined()
+        let font = "<a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/>"
+        let solid = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+        let fills = String(repeating: solid, count: 3)
+        let strokes = [6350, 12700, 19050].map { "<a:ln w=\"\($0)\">\(solid)<a:prstDash val=\"solid\"/></a:ln>" }.joined()
+        let effects = String(repeating: "<a:effectStyle><a:effectLst/></a:effectStyle>", count: 3)
+        let theme = xml + "<a:theme xmlns:a=\"\(a)\" name=\"NPS\"><a:themeElements><a:clrScheme name=\"NPS\">\(colors)</a:clrScheme><a:fontScheme name=\"Arial\"><a:majorFont>\(font)</a:majorFont><a:minorFont>\(font)</a:minorFont></a:fontScheme><a:fmtScheme name=\"NPS\"><a:fillStyleLst>\(fills)</a:fillStyleLst><a:lnStyleLst>\(strokes)</a:lnStyleLst><a:effectStyleLst>\(effects)</a:effectStyleLst><a:bgFillStyleLst>\(fills)</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"
+        var lines: [String] = []
+        for line in text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n") {
+            if line.isEmpty { lines.append(""); continue }
+            var rest = line[...]
+            while !rest.isEmpty {
+                let part = rest.prefix(68)
+                lines.append(String(part))
+                rest = rest.dropFirst(part.count)
+            }
+        }
+        if lines.isEmpty { lines = [""] }
+        var entries: [(String, String)] = [
+            ("_rels/.rels", relationships([("rId1","officeDocument","ppt/presentation.xml")])),
+            ("ppt/slideMasters/slideMaster1.xml", master),
+            ("ppt/slideMasters/_rels/slideMaster1.xml.rels", relationships([("rId1","slideLayout","../slideLayouts/slideLayout1.xml"),("rId2","theme","../theme/theme1.xml")])),
+            ("ppt/slideLayouts/slideLayout1.xml", layout),
+            ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", relationships([("rId1","slideMaster","../slideMasters/slideMaster1.xml")])),
+            ("ppt/theme/theme1.xml", theme)
+        ]
+        var ids = ""
+        var presentationRels = [("rId1","slideMaster","slideMasters/slideMaster1.xml")]
+        var types = [
+            ("/ppt/presentation.xml","presentation.main"),
+            ("/ppt/slideMasters/slideMaster1.xml","slideMaster"),
+            ("/ppt/slideLayouts/slideLayout1.xml","slideLayout")
+        ].map { "<Override PartName=\"\($0.0)\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.\($0.1)+xml\"/>" }.joined()
+        types += "<Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>"
+        for (index, start) in stride(from: 0, to: lines.count, by: 12).enumerated() {
+            let n = index + 1
+            let paragraphs = lines[start..<min(start + 12, lines.count)].map { line in
+                "<a:p><a:r><a:rPr lang=\"ru-RU\" sz=\"2200\"><a:solidFill><a:srgbClr val=\"182230\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:rPr><a:t>" + escape(line) + "</a:t></a:r></a:p>"
+            }.joined()
+            let shape = "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"OCR\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"457200\"/><a:ext cx=\"11277600\" cy=\"5943600\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"square\"><a:normAutofit/></a:bodyPr><a:lstStyle/>\(paragraphs)</p:txBody></p:sp>"
+            let slide = xml + "<p:sld\(namespaces)><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>\(group)\(shape)</p:spTree></p:cSld>\(override)</p:sld>"
+            entries.append(("ppt/slides/slide\(n).xml", slide))
+            entries.append(("ppt/slides/_rels/slide\(n).xml.rels", relationships([("rId1","slideLayout","../slideLayouts/slideLayout1.xml")])))
+            ids += "<p:sldId id=\"\(255+n)\" r:id=\"rId\(n+1)\"/>"
+            presentationRels.append(("rId\(n+1)","slide","slides/slide\(n).xml"))
+            types += "<Override PartName=\"/ppt/slides/slide\(n).xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>"
+        }
+        entries.append(("ppt/presentation.xml", xml + "<p:presentation\(namespaces)><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>\(ids)</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>"))
+        entries.append(("ppt/_rels/presentation.xml.rels", relationships(presentationRels)))
+        entries.append(("[Content_Types].xml", xml + "<Types xmlns=\"\(ctNS)\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>\(types)</Types>"))
+        return storedZip(entries)
+    }
+
     private static func storedZip(_ entries: [(String, String)]) -> Data {
         func u16(_ value: UInt16, _ output: inout Data) {
             output.append(UInt8(truncatingIfNeeded: value))
@@ -4403,7 +4478,7 @@ struct OCRTextFile: FileDocument {
 }
 
 struct OCROfficeFile: FileDocument {
-    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType, OfficeTextExport.excelType] }
+    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType, OfficeTextExport.excelType, OfficeTextExport.powerPointType] }
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -4468,6 +4543,13 @@ struct TextSheet: View {
                             officeType = OfficeTextExport.excelType
                             officeExtension = "xlsx"
                             officeFile = OCROfficeFile(data: OfficeTextExport.excel(edited))
+                            exportingOffice = true
+                        }
+                        Button("PowerPoint (.pptx)") {
+                            officeType = OfficeTextExport.powerPointType
+                            officeExtension = "pptx"
+                            guard edited.utf8.count <= 300_000 else { exportFailed = true; return }
+                            officeFile = OCROfficeFile(data: OfficeTextExport.powerPoint(edited))
                             exportingOffice = true
                         }
                     } label: {

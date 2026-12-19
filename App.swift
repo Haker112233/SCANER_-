@@ -104,6 +104,7 @@ enum AppLanguage {
         "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
         "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
         "clean.page": ["Очистка", "Cleanup", "Limpiar", "Nettoyer", "Bereinigen", "Pulisci", "Limpar", "清理", "クリーンアップ", "تنظيف"],
+        "clean.adaptive": ["Подбирать цвет бумаги", "Match paper color", "Igualar color del papel", "Adapter la couleur du papier", "Papierfarbe anpassen", "Adatta colore carta", "Combinar cor do papel", "匹配纸张颜色", "用紙の色に合わせる", "مطابقة لون الورق"],
         "clean.brush": ["Кисть", "Brush", "Pincel", "Pinceau", "Pinsel", "Pennello", "Pincel", "画笔", "ブラシ", "فرشاة"],
         "clean.undo": ["Отменить", "Undo", "Deshacer", "Annuler", "Rückgängig", "Annulla", "Desfazer", "撤销", "元に戻す", "تراجع"],
         "adjust.image": ["Настроить", "Adjust", "Ajustar", "Ajuster", "Anpassen", "Regola", "Ajustar", "调整", "調整", "ضبط"],
@@ -680,6 +681,53 @@ enum ScanFilter: Int, CaseIterable {
 struct CleanupStroke: Codable, Equatable {
     let points: [CGPoint]
     let width: Double
+    var paperRGB: [Double]? = nil
+
+    var color: UIColor {
+        guard let rgb = paperRGB, rgb.count == 3 else { return .white }
+        return UIColor(red: CGFloat(rgb[0]), green: CGFloat(rgb[1]), blue: CGFloat(rgb[2]), alpha: 1)
+    }
+}
+
+// Sample bright nearby paper outside the brush footprint rather than painting
+// a conspicuous pure-white mark. This is a local color fill, not image inpainting.
+func cleanupPaperColor(_ image: UIImage, points: [CGPoint], width: Double) -> [Double]? {
+    guard let cg = image.cgImage, !points.isEmpty else { return nil }
+    let scale = min(1, 512.0 / Double(max(cg.width, cg.height)))
+    let w = max(1, Int(Double(cg.width) * scale))
+    let h = max(1, Int(Double(cg.height) * scale))
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
+        guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h,
+                                  bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    guard rendered else { return nil }
+    let radius = max(3, width * Double(min(w, h)) * 0.8)
+    var samples: [(Double, Double, Double, Double)] = []
+    let step = max(1, points.count / 24)
+    for i in stride(from: 0, to: points.count, by: step) {
+        let p = points[i]
+        for ring in [1.0, 1.5] {
+            for k in 0..<12 {
+                let angle = Double(k) * .pi / 6
+                let x = Int(Double(p.x) * Double(w) + cos(angle) * radius * ring)
+                let y = Int(Double(p.y) * Double(h) + sin(angle) * radius * ring)
+                guard x >= 0, x < w, y >= 0, y < h else { continue }
+                let offset = (y * w + x) * 4
+                let r = Double(pixels[offset]) / 255, g = Double(pixels[offset + 1]) / 255, b = Double(pixels[offset + 2]) / 255
+                samples.append((r, g, b, 0.2126 * r + 0.7152 * g + 0.0722 * b))
+            }
+        }
+    }
+    guard !samples.isEmpty else { return nil }
+    samples.sort { $0.3 < $1.3 }
+    let paper = samples.dropFirst(samples.count * 3 / 4)
+    let n = Double(paper.count)
+    return [paper.reduce(0) { $0 + $1.0 } / n, paper.reduce(0) { $0 + $1.1 } / n, paper.reduce(0) { $0 + $1.2 } / n]
 }
 
 struct Page {
@@ -899,12 +947,12 @@ struct Page {
         return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
             image.draw(in: CGRect(origin: .zero, size: size))
             let context = renderer.cgContext
-            context.setStrokeColor(UIColor.white.cgColor)
-            context.setFillColor(UIColor.white.cgColor)
             context.setLineCap(.round)
             context.setLineJoin(.round)
             for stroke in cleanupStrokes {
                 guard let first = stroke.points.first else { continue }
+                context.setStrokeColor(stroke.color.cgColor)
+                context.setFillColor(stroke.color.cgColor)
                 let width = CGFloat(stroke.width) * min(size.width, size.height)
                 let origin = CGPoint(x: first.x * size.width, y: first.y * size.height)
                 if stroke.points.count == 1 {
@@ -2010,6 +2058,7 @@ struct Editor: View {
     @State private var adjusting = false
     @State private var cleaning = false
     @State private var brushWidth = 0.025
+    @State private var adaptiveBrush = true
     @State private var brushPoints: [CGPoint] = []
     @State private var result: UIImage?
     @State private var version = 0
@@ -2171,6 +2220,7 @@ struct Editor: View {
 
     private var cleanupPanel: some View {
         VStack(spacing: 6) {
+            Toggle(AppLanguage.text("clean.adaptive"), isOn: $adaptiveBrush).font(.caption)
             HStack {
                 Text(AppLanguage.text("clean.brush")).font(.caption)
                 Slider(value: $brushWidth, in: 0.006...0.10)
@@ -2204,13 +2254,13 @@ struct Editor: View {
                     var path = Path()
                     if stroke.points.count == 1 {
                         path.addEllipse(in: CGRect(x: origin.x - width / 2, y: origin.y - width / 2, width: width, height: width))
-                        context.fill(path, with: .color(.white))
+                        context.fill(path, with: .color(Color(uiColor: stroke.color)))
                     } else {
                         path.move(to: origin)
                         for point in stroke.points.dropFirst() {
                             path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
                         }
-                        context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                        context.stroke(path, with: .color(Color(uiColor: stroke.color)), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
                     }
                 }
             }
@@ -2226,7 +2276,8 @@ struct Editor: View {
                 }
                 .onEnded { _ in
                     if !brushPoints.isEmpty {
-                        page.cleanupStrokes.append(CleanupStroke(points: brushPoints, width: brushWidth))
+                        let color = adaptiveBrush ? cleanupPaperColor(page.image, points: brushPoints, width: brushWidth) : nil
+                        page.cleanupStrokes.append(CleanupStroke(points: brushPoints, width: brushWidth, paperRGB: color))
                     }
                     brushPoints = []
                 })

@@ -192,6 +192,14 @@ enum AppLanguage {
         "delete.draft.center": ["Удалить все снятые страницы?", "Delete all captured pages?", "¿Eliminar todas las páginas capturadas?", "Supprimer toutes les pages capturées ?", "Alle aufgenommenen Seiten löschen?", "Eliminare tutte le pagine acquisite?", "Excluir todas as páginas capturadas?", "删除所有已拍摄页面？", "撮影したページをすべて削除しますか？", "حذف جميع الصفحات الملتقطة؟"],
         "scan.batch": ["Серия", "Batch", "Lote", "Série", "Stapel", "Serie", "Lote", "连续扫描", "連続スキャン", "دفعة"],
         "scan.single": ["По одной", "Single", "Una página", "Une page", "Einzeln", "Singola", "Uma página", "单页", "単ページ", "صفحة واحدة"],
+        "scan.receipt": ["Чек", "Receipt", "Recibo", "Reçu", "Beleg", "Ricevuta", "Recibo", "收据", "領収書", "إيصال"],
+        "scan.card": ["Визитка", "Business card", "Tarjeta", "Carte de visite", "Visitenkarte", "Biglietto", "Cartão", "名片", "名刺", "بطاقة عمل"],
+        "scan.id": ["Удостоверение", "ID card", "Identificación", "Identité", "Ausweis", "Identità", "Identidade", "证件", "身分証", "هوية"],
+        "scan.board": ["Доска", "Whiteboard", "Pizarra", "Tableau", "Whiteboard", "Lavagna", "Quadro", "白板", "ホワイトボード", "سبورة"],
+        "library.all": ["Все", "All", "Todos", "Tous", "Alle", "Tutti", "Todos", "全部", "すべて", "الكل"],
+        "library.recent": ["Недавние", "Recent", "Recientes", "Récents", "Zuletzt", "Recenti", "Recentes", "最近", "最近", "الأخيرة"],
+        "library.favorites": ["Избранное", "Favorites", "Favoritos", "Favoris", "Favoriten", "Preferiti", "Favoritos", "收藏", "お気に入り", "المفضلة"],
+        "library.empty": ["Нет документов", "No documents", "Sin documentos", "Aucun document", "Keine Dokumente", "Nessun documento", "Sem documentos", "无文档", "書類なし", "لا مستندات"],
         "scan.hq": ["Высококачественное сканирование", "High-quality scanning", "Escaneo de alta calidad", "Numérisation haute qualité", "Hochwertiger Scan", "Scansione di alta qualità", "Digitalização de alta qualidade", "高质量扫描", "高画質スキャン", "مسح ضوئي عالي الجودة"],
         "scan.mode": ["Режим сканирования", "Scan mode", "Modo de escaneo", "Mode de numérisation", "Scanmodus", "Modalità scansione", "Modo de digitalização", "扫描模式", "スキャンモード", "وضع المسح"],
         "scan.mode.drag": ["Проведи по шкале или нажми на режим", "Drag the dial or tap a mode", "Desliza la escala o toca un modo", "Faites glisser la molette ou touchez un mode", "Skala ziehen oder Modus antippen", "Scorri la ghiera o tocca una modalità", "Arraste o seletor ou toque no modo", "滑动刻度或轻点模式", "ダイヤルを動かすかモードをタップ", "اسحب القرص أو اضغط على الوضع"],
@@ -1340,6 +1348,7 @@ struct ScanFlow: View {
     @AppStorage("book") private var book = false
     @AppStorage("highQualityScan") private var highQualityScan = false
     @AppStorage("batchCapture") private var batchCapture = true
+    @AppStorage("scanPreset") private var scanPreset = 0
     @State private var showModeDial = false
     @GestureState private var modeGestureTracking = false
     @State private var modeHoldActive = false
@@ -1355,10 +1364,14 @@ struct ScanFlow: View {
     @State private var focalMM = 24
 
     private var captureMode: ScanCaptureMode {
-        highQualityScan ? .highQuality : (book ? .book : .document)
+        if highQualityScan { return .highQuality }
+        if book { return .book }
+        let mode = ScanCaptureMode(rawValue: scanPreset) ?? .document
+        return mode == .book || mode == .highQuality ? .document : mode
     }
     private var captureModeBinding: Binding<ScanCaptureMode> {
         Binding(get: { captureMode }, set: { mode in
+            scanPreset = mode.rawValue
             book = mode == .book
             highQualityScan = mode == .highQuality
             if mode == .highQuality {
@@ -1604,6 +1617,7 @@ struct ScanFlow: View {
     }
 
     private var captureModeSelector: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 8) {
             ForEach(ScanCaptureMode.allCases, id: \.rawValue) { mode in
                 Button {
@@ -1624,6 +1638,7 @@ struct ScanFlow: View {
             }
         }
         .padding(.horizontal, 12)
+        }
     }
 
     private var focalLengthControl: some View {
@@ -1815,8 +1830,17 @@ struct ScanFlow: View {
         if editingDraft != nil { replaceDraftOriginal = true }
         busy = true
         camera.stop()
+        let preset = captureMode
         Task { @MainActor in
             var page = await runInBackground { Page(image) }
+            if editingDraft == nil {
+                switch preset {
+                case .receipt: page.filter = .gray
+                case .card, .idCard: page.filter = .original; page.sharpen = false
+                case .board: page.filter = .document; page.contrast = 1.12
+                default: break
+                }
+            }
             page.zoom = camera.zoom
             if let capturedHighQuality { page.highQuality = capturedHighQuality }
             current = page
@@ -2250,6 +2274,8 @@ struct Editor: View {
 
 struct HomeView: View {
     @State private var files: [URL] = []
+    @State private var libraryTab = 0
+    @AppStorage("libraryFavorites") private var favoriteData = "[]"
     @AppStorage("appLanguage") private var appLanguage = "ru"
     @State private var scanning = false
     @State private var opened: URL?
@@ -2305,11 +2331,53 @@ struct HomeView: View {
         )
     }
 
+    private var favorites: Set<String> {
+        Set((try? JSONDecoder().decode([String].self, from: Data(favoriteData.utf8))) ?? [])
+    }
+
+    private func storeFavorites(_ values: Set<String>) {
+        if let data = try? JSONEncoder().encode(values.sorted()) {
+            favoriteData = String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    private func toggleFavorite(_ url: URL) {
+        var values = favorites
+        if values.contains(url.lastPathComponent) { values.remove(url.lastPathComponent) }
+        else { values.insert(url.lastPathComponent) }
+        storeFavorites(values)
+    }
+
     var shown: [URL] {
-        files.filter {
+        let matching = files.filter {
             query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
                 || (texts[$0]?.localizedCaseInsensitiveContains(query) ?? false)
         }
+        switch libraryTab {
+        case 1: return Array(matching.prefix(15))
+        case 2: return matching.filter { favorites.contains($0.lastPathComponent) }
+        default: return matching
+        }
+    }
+
+    private var libraryHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("NPS").font(.largeTitle.bold())
+                Spacer()
+                Text("\(files.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Picker("", selection: $libraryTab) {
+                Text(AppLanguage.text("library.all")).tag(0)
+                Text(AppLanguage.text("library.recent")).tag(1)
+                Text(AppLanguage.text("library.favorites")).tag(2)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: libraryTab) { _, _ in selected = [] }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.bar)
     }
 
     /// Читает текст документов, пока открыт поиск. Результат кэшируется на диске.
@@ -2339,28 +2407,7 @@ struct HomeView: View {
         homeList
             .navigationTitle(files.isEmpty ? AppLanguage.text("app.name") : "")
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if !files.isEmpty {
-                    HStack(alignment: .center, spacing: 8) {
-                        (Text("N").foregroundColor(Color(red: 0.84, green: 0.08, blue: 0.15))
-                         + Text("P").foregroundColor(Color(red: 0.0, green: 0.24, blue: 0.65))
-                         + Text("S").foregroundColor(.white))
-                            .font(.system(size: 25, weight: .bold, design: .rounded))
-                            .tracking(0.5)
-                            .fixedSize()
-                        Text("— это надежность, простота и удобство!")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.primary.opacity(0.85))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .allowsTightening(true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                }
-            }
+            .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
             .toolbar { homeToolbar }
             .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
     }
@@ -2465,6 +2512,9 @@ struct HomeView: View {
     private var homeList: some View {
         List {
             if indexing { ProgressView(AppLanguage.text("read.docs")) }
+            if shown.isEmpty && !files.isEmpty {
+                Text(AppLanguage.text("library.empty")).foregroundStyle(.secondary)
+            }
             ForEach(shown, id: \.self) { url in
                 row(url)
                     .background {
@@ -2702,10 +2752,19 @@ struct HomeView: View {
                     .foregroundStyle(.tint)
             }
             Thumbnail(url: url)
-            Text(url.deletingPathExtension().lastPathComponent)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(url.deletingPathExtension().lastPathComponent).font(.headline).lineLimit(2)
+                Text(fileDate(url, .contentModificationDateKey), style: .date).font(.caption).foregroundStyle(.secondary)
+            }
+            if favorites.contains(url.lastPathComponent) {
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+            }
             Spacer()
             Menu {
                 Button { opened = url } label: { Label(AppLanguage.text("open"), systemImage: "doc.text") }
+                Button { toggleFavorite(url) } label: {
+                    Label(AppLanguage.text("library.favorites"), systemImage: favorites.contains(url.lastPathComponent) ? "star.slash" : "star")
+                }
                 Button {
                     compress(url)
                 } label: { Label(AppLanguage.text("compress.action"), systemImage: "arrow.down.doc") }
@@ -2740,7 +2799,13 @@ struct HomeView: View {
             return
         }
         do {
-            try FileManager.default.moveItem(at: url, to: docs.appendingPathComponent(clean + ".pdf"))
+            let destination = docs.appendingPathComponent(clean + ".pdf")
+            try FileManager.default.moveItem(at: url, to: destination)
+            var values = favorites
+            if values.remove(url.lastPathComponent) != nil {
+                values.insert(destination.lastPathComponent)
+                storeFavorites(values)
+            }
         } catch {
             fileError = AppLanguage.text("rename.fail")
         }
@@ -4568,12 +4633,16 @@ private enum DraftPageStore {
 
 
 private enum ScanCaptureMode: Int, CaseIterable {
-    case document, book, highQuality
+    case document, book, highQuality, receipt, card, idCard, board
     var title: String {
         switch self {
         case .document: return AppLanguage.text("document")
         case .book: return AppLanguage.text("book")
         case .highQuality: return AppLanguage.text("scan.hq")
+        case .receipt: return AppLanguage.text("scan.receipt")
+        case .card: return AppLanguage.text("scan.card")
+        case .idCard: return AppLanguage.text("scan.id")
+        case .board: return AppLanguage.text("scan.board")
         }
     }
     var symbol: String {
@@ -4581,6 +4650,10 @@ private enum ScanCaptureMode: Int, CaseIterable {
         case .document: return "doc.text"
         case .book: return "book"
         case .highQuality: return "sparkles"
+        case .receipt: return "receipt"
+        case .card: return "person.text.rectangle"
+        case .idCard: return "person.crop.rectangle"
+        case .board: return "rectangle.and.pencil.and.ellipsis"
         }
     }
     var shortTitle: String { self == .highQuality ? "HQ" : title }

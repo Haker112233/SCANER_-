@@ -271,15 +271,23 @@ func fileDate(_ url: URL, _ key: URLResourceKey) -> Date {
 enum PDFFileBuilder {
     static let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4, points
 
-    static func draw(_ cgImage: CGImage, in context: UIGraphicsPDFRendererContext) {
+    static var searchableOnSave: Bool {
+        (UserDefaults.standard.object(forKey: "searchablePDFOnSave") as? Bool) ?? true
+    }
+
+    static func draw(_ cgImage: CGImage, in context: UIGraphicsPDFRendererContext, searchable: Bool = false) {
         context.beginPage()
         let source = CGSize(width: cgImage.width, height: cgImage.height)
         let scale = min(pageRect.width / source.width, pageRect.height / source.height)
         let size = CGSize(width: source.width * scale, height: source.height * scale)
-        UIImage(cgImage: cgImage).draw(in: CGRect(x: (pageRect.width - size.width) / 2,
-                                                  y: (pageRect.height - size.height) / 2,
-                                                  width: size.width, height: size.height))
-        // Fast scan path: OCR is explicitly requested later in the PDF editor.
+        let imageRect = CGRect(x: (pageRect.width - size.width) / 2,
+                               y: (pageRect.height - size.height) / 2,
+                               width: size.width, height: size.height)
+        UIImage(cgImage: cgImage).draw(in: imageRect)
+        // OCR runs during PDF export, never during live capture.
+        if searchable {
+            addTextLayer(cgImage, in: imageRect, context: context.cgContext)
+        }
 
     }
 
@@ -323,7 +331,7 @@ enum PDFFileBuilder {
     }
 
     @discardableResult
-    static func write(imageURLs: [URL], to destination: URL, progress: ((Int) -> Void)? = nil) throws -> Int {
+    static func write(imageURLs: [URL], to destination: URL, searchable: Bool = false, progress: ((Int) -> Void)? = nil) throws -> Int {
         let temporary = destination.deletingLastPathComponent()
             .appendingPathComponent(".scanpro-\(UUID().uuidString).pdf")
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
@@ -337,7 +345,7 @@ enum PDFFileBuilder {
                         guard let provider = CGDataProvider(url: imageURL as CFURL),
                               let cgImage = CGImage(jpegDataProviderSource: provider, decode: nil,
                                                     shouldInterpolate: true, intent: .defaultIntent) else { return }
-                        draw(cgImage, in: context)
+                        draw(cgImage, in: context, searchable: searchable)
                         written += 1
                         progress?(written)
                     }
@@ -1293,8 +1301,6 @@ struct ScanFlow: View {
         }
         .onAppear {
             camera.onPhoto = { image, quality in process(image, capturedHighQuality: quality) }
-            // Legacy OCR preference must never slow down a scan.
-            UserDefaults.standard.set(false, forKey: "textLayer")
             camera.start()
         }
         .onDisappear { camera.setModeDialVisible(false); camera.stop() }
@@ -1736,8 +1742,9 @@ struct ScanFlow: View {
                 if busy { status = AppLanguage.format("progress", page, total) }
             }
         }
+        let searchable = PDFFileBuilder.searchableOnSave
         let count = await runInBackground {
-            (try? PDFFileBuilder.write(imageURLs: sources, to: destination, progress: report)) ?? 0
+            (try? PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable, progress: report)) ?? 0
         }
         guard count == sources.count, count > 0 else {
             try? FileManager.default.removeItem(at: destination)
@@ -2367,7 +2374,8 @@ struct HomeView: View {
 
                 let destination = freeURL("\(AppLanguage.text("f.scan")) \(stamp())")
                 let sources = imageURLs
-                let written = try await runInBackground { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination) } }
+                let searchable = PDFFileBuilder.searchableOnSave
+                let written = try await runInBackground { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable) } }
                     .get()
                 importFailed = written == 0 || failedCount > 0 || written != items.count
                 try? FileManager.default.removeItem(at: batchDir)
@@ -3851,6 +3859,7 @@ func authenticate() async -> Bool {
 /// Замок: при уходе в фон экран с документами убирается до проверки.
 struct AppSettingsSheet: View {
     @Binding var selection: String
+    @AppStorage("searchablePDFOnSave") private var searchablePDFOnSave = true
     @Environment(\.dismiss) private var dismiss
 
     private let choices: [(String, String)] = [
@@ -3864,6 +3873,9 @@ struct AppSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("PDF") {
+                    Toggle(AppLanguage.text("text.layer"), isOn: $searchablePDFOnSave)
+                }
                 Section(AppLanguage.text("language")) {
                     ForEach(choices, id: \.0) { code, title in
                         Button {

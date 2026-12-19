@@ -1153,6 +1153,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private let queue = DispatchQueue(label: "camera")
     private var configured = false
     private var captureHighQuality = false
+    private var lifecycle: UInt64 = 0
+    private var captureAttempt: UInt64 = 0
+    private var pendingPhotoID: Int64?
     private var automaticCapturePaused = false
     private var autoEnabled = true
     private var anchor: [CGPoint] = []
@@ -1178,11 +1181,17 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var readyAt = Date()
 
     func start(requireNewPage: Bool = false) {
-        AVCaptureDevice.requestAccess(for: .video) { ok in
-            DispatchQueue.main.async { self.denied = !ok }
-            if ok {
+        queue.async {
+            self.lifecycle &+= 1
+            let generation = self.lifecycle
+            self.invalidateCapture()
+            AVCaptureDevice.requestAccess(for: .video) { ok in
                 self.queue.async {
+                    guard self.lifecycle == generation else { return }
+                    DispatchQueue.main.async { self.denied = !ok }
+                    guard ok else { return }
                     self.configure()
+                    guard self.configured else { return }
                     self.resetTracking()
                     self.awaitingNextPage = false
                     self.requirePageChange = requireNewPage
@@ -1195,11 +1204,19 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         }
     }
 
+    private func invalidateCapture() {
+        captureAttempt &+= 1
+        pendingPhotoID = nil
+        busy = false
+    }
+
     func stop() {
         queue.async {
+            self.lifecycle &+= 1
+            self.invalidateCapture()
             self.awaitingNextPage = true
             self.resetTracking()
-            self.session.stopRunning()
+            if self.session.isRunning { self.session.stopRunning() }
             DispatchQueue.main.async { self.quad = nil }
         }
     }
@@ -1210,8 +1227,14 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
               let input = try? AVCaptureDeviceInput(device: device) else { return }
         session.beginConfiguration()
         session.sessionPreset = .photo
-        if session.canAddInput(input) { session.addInput(input) }
-        if session.canAddOutput(photo) { session.addOutput(photo) }
+        guard session.canAddInput(input) else { session.commitConfiguration(); return }
+        session.addInput(input)
+        guard session.canAddOutput(photo) else {
+            session.removeInput(input)
+            session.commitConfiguration()
+            return
+        }
+        session.addOutput(photo)
         photo.maxPhotoQualityPrioritization = .quality
         if (try? device.lockForConfiguration()) != nil {
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
@@ -1246,6 +1269,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func setModeDialVisible(_ visible: Bool) {
         queue.async {
             self.automaticCapturePaused = visible
+            if visible { self.invalidateCapture() }
             self.resetTracking()
             self.readyAt = Date().addingTimeInterval(1)
         }
@@ -1253,6 +1277,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     func resetForModeChange() {
         queue.async {
+            self.invalidateCapture()
             self.resetTracking()
             self.readyAt = Date().addingTimeInterval(1.5)
         }
@@ -1262,14 +1287,17 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     private func capture() {
         if busy || awaitingNextPage || automaticCapturePaused || !session.isRunning { return }
+        guard let connection = photo.connection(with: .video), connection.isActive else { return }
         busy = true
+        captureAttempt &+= 1
         capturedSignature = latestSignature
         captureHighQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
-        takeWhenSharp(attempt: 0)
+        takeWhenSharp(attempt: 0, token: captureAttempt)
     }
 
     // не щёлкаем, пока камера ещё наводится (ждём не дольше 2 секунд)
-    private func takeWhenSharp(attempt: Int) {
+    private func takeWhenSharp(attempt: Int, token: UInt64) {
+        guard token == captureAttempt, busy else { return }
         guard session.isRunning, !awaitingNextPage, !automaticCapturePaused else {
             busy = false
             return
@@ -1277,15 +1305,21 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         let device = (session.inputs.first as? AVCaptureDeviceInput)?.device
         let waitLimit = captureHighQuality ? 30 : 20
         if attempt < waitLimit, let device, device.isAdjustingFocus || device.isAdjustingExposure {
-            queue.asyncAfter(deadline: .now() + 0.1) { self.takeWhenSharp(attempt: attempt + 1) }
+            queue.asyncAfter(deadline: .now() + 0.1) { self.takeWhenSharp(attempt: attempt + 1, token: token) }
             return
         }
         let settings = AVCapturePhotoSettings()
-        settings.maxPhotoDimensions = photo.maxPhotoDimensions
+        let dimensions = photo.maxPhotoDimensions
+        if dimensions.width > 0 && dimensions.height > 0 { settings.maxPhotoDimensions = dimensions }
         settings.photoQualityPrioritization = .quality
         let wanted: [AVCaptureDevice.FlashMode] = [.off, .on, .auto]
         let mode = wanted[min(max(UserDefaults.standard.integer(forKey: "flash"), 0), 2)]
         if photo.supportedFlashModes.contains(mode) { settings.flashMode = mode }
+        guard let connection = photo.connection(with: .video), connection.isActive else {
+            invalidateCapture()
+            return
+        }
+        pendingPhotoID = settings.uniqueID
         photo.capturePhoto(with: settings, delegate: self)
     }
 
@@ -1448,8 +1482,11 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let id = photo.resolvedSettings.uniqueID
         let image = photo.fileDataRepresentation().flatMap { UIImage(data: $0) }
         queue.async {
+            guard self.pendingPhotoID == id else { return }
+            self.pendingPhotoID = nil
             let quality = self.captureHighQuality
             self.busy = false
             guard !self.awaitingNextPage else { return }
@@ -2176,7 +2213,12 @@ struct ScanFlow: View {
             }
             return (try? PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable, progress: report)) ?? 0
         }
-        guard count == sources.count, count > 0 else {
+        let expectedPages = pairedID ? 1 : sources.count
+        let readable = await runInBackground {
+            guard let pdf = PDFDocument(url: destination), !pdf.isLocked, pdf.pageCount == expectedPages else { return false }
+            return (0..<expectedPages).allSatisfy { pdf.page(at: $0) != nil }
+        }
+        guard count == sources.count, count > 0, readable else {
             try? FileManager.default.removeItem(at: destination)
             failed = true
             return

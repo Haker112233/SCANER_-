@@ -4,6 +4,12 @@ on:
     branches: [release/nps-2.1]
     paths: ['Demo/**', '.github/workflows/tour.yml']
   workflow_dispatch:
+    inputs:
+      scene:
+        description: Screen recording
+        type: choice
+        options: [testRealScreens, testTools]
+        default: testRealScreens
 permissions:
   contents: read
 jobs:
@@ -25,6 +31,8 @@ jobs:
           wait
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
       - name: Record actual interactions
+        env:
+          SCENE: ${{ inputs.scene || 'testTools' }}
         run: |
           set -euo pipefail
           python3 -c 'import time; print(time.time())' > Capture/start.txt
@@ -32,7 +40,7 @@ jobs:
           PID=$!
           sleep 2
           set +e
-          xcodebuild test-without-building -project NPS.xcodeproj -scheme Tour -destination "id=$ID" -derivedDataPath /tmp/TourBuild -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 2>&1 | tee Capture/tour.log
+          xcodebuild test-without-building -only-testing:"Tour/Tour/$SCENE" -project NPS.xcodeproj -scheme Tour -destination "id=$ID" -derivedDataPath /tmp/TourBuild -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 2>&1 | tee Capture/tour.log
           status=$?
           kill -INT "$PID"
           wait "$PID"

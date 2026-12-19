@@ -176,6 +176,9 @@ enum AppLanguage {
         "add.fail.n": ["Не удалось добавить фото: %d", "Photos not added: %d", "Fotos no añadidas: %d", "Photos non ajoutées : %d", "Nicht hinzugefügt: %d", "Foto non aggiunte: %d", "Fotos não adicionadas: %d", "未添加照片数：%d", "追加できない写真：%d", "صور لم تُضف: %d"],
         "ocr.partial": ["⚠️ Не распознано страниц: %d", "⚠️ Pages not recognized: %d", "⚠️ Páginas sin reconocer: %d", "⚠️ Pages non reconnues : %d", "⚠️ Nicht erkannt: %d", "⚠️ Pagine non riconosciute: %d", "⚠️ Páginas não reconhecidas: %d", "⚠️ 未识别页数：%d", "⚠️ 認識できないページ：%d", "⚠️ صفحات لم تُقرأ: %d"],
         "ocr.fail": ["Не получилось распознать текст.", "Text recognition failed.", "No se pudo reconocer el texto.", "Échec de la reconnaissance.", "Texterkennung fehlgeschlagen.", "Riconoscimento non riuscito.", "Falha no reconhecimento.", "文字识别失败。", "文字を認識できません。", "تعذّر التعرّف على النص."],
+        "ocr.edit.note": ["Исправления сохраняются только при экспорте текста; исходный PDF не меняется.", "Edits apply to the exported text only; the original PDF is unchanged.", "Los cambios solo afectan al texto exportado; el PDF original no cambia.", "Les modifications concernent uniquement le texte exporté ; le PDF original reste intact.", "Änderungen gelten nur für den Textexport; das Original-PDF bleibt unverändert.", "Le modifiche riguardano solo il testo esportato; il PDF originale resta invariato.", "As alterações afetam apenas o texto exportado; o PDF original não muda.", "修改仅应用于导出的文本，原始 PDF 不变。", "編集は書き出すテキストにのみ反映され、元のPDFは変更されません。", "تُطبّق التعديلات على النص المصدّر فقط ولا يتغيّر ملف PDF الأصلي."],
+        "ocr.export.txt": ["Сохранить TXT", "Save TXT", "Guardar TXT", "Enregistrer TXT", "TXT speichern", "Salva TXT", "Salvar TXT", "保存 TXT", "TXTを保存", "حفظ TXT"],
+        "ocr.export.fail": ["Не удалось сохранить текст.", "Could not save text.", "No se pudo guardar el texto.", "Impossible d’enregistrer le texte.", "Text konnte nicht gespeichert werden.", "Impossibile salvare il testo.", "Não foi possível salvar o texto.", "无法保存文本。", "テキストを保存できません。", "تعذّر حفظ النص."],
         "ocr.none": ["Текст не найден.", "No text found.", "No se encontró texto.", "Aucun texte trouvé.", "Kein Text gefunden.", "Nessun testo trovato.", "Nenhum texto encontrado.", "未找到文字。", "文字がありません。", "لم يُعثر على نص."],
         "pick.two": ["Выберите минимум два PDF.", "Choose at least two PDFs.", "Elige al menos dos PDF.", "Choisissez au moins deux PDF.", "Mindestens zwei PDFs wählen.", "Scegli almeno due PDF.", "Escolha ao menos dois PDFs.", "请至少选择两个 PDF。", "PDFを2つ以上選んでください。", "اختر ملفين على الأقل."],
         "merged.ok": ["Объединённый PDF сохранён: %@", "Merged PDF saved: %@", "PDF unido guardado: %@", "PDF fusionné enregistré : %@", "Gespeichert: %@", "PDF unito salvato: %@", "PDF unido salvo: %@", "已保存：%@", "保存しました：%@", "تم الحفظ: %@"],
@@ -3229,7 +3232,9 @@ struct DocumentView: View {
     private var documentStage4: some View {
         documentStage3
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
-            .sheet(item: $recognized) { TextSheet(text: $0.value) }
+            .sheet(item: $recognized) { item in
+                TextSheet(text: item.value, filename: currentFileName, warning: item.warning)
+            }
             .sheet(isPresented: $showSearch) {
                 PDFSearchSheet(document: holder.view.document, select: { selection in
                     holder.view.setCurrentSelection(selection, animate: true)
@@ -3620,8 +3625,8 @@ struct DocumentView: View {
                 holder.view.fit()
             }
             if !result.text.isEmpty {
-                let prefix = result.errors > 0 ? AppLanguage.format("ocr.partial", result.errors) + "\n\n" : ""
-                recognized = RecognizedText(value: prefix + result.text)
+                let warning = result.errors > 0 ? AppLanguage.format("ocr.partial", result.errors) : nil
+                recognized = RecognizedText(value: result.text, warning: warning)
             } else {
                 notice = result.errors > 0 ? AppLanguage.text("ocr.fail") : AppLanguage.text("ocr.none")
             }
@@ -3691,6 +3696,7 @@ func readText(_ image: UIImage) -> String? {
 struct RecognizedText: Identifiable {
     let id = UUID()
     let value: String
+    let warning: String?
 }
 
 struct PDFSearchSheet: View {
@@ -3774,26 +3780,81 @@ struct PDFSearchSheet: View {
     }
 }
 
-struct TextSheet: View {
+struct OCRTextFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
     let text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents,
+              let value = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        text = value
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+struct TextSheet: View {
+    let original: String
+    let filename: String
+    let warning: String?
+    @State private var edited: String
+    @State private var exporting = false
+    @State private var exportFailed = false
     @Environment(\.dismiss) private var dismiss
+
+    init(text: String, filename: String, warning: String?) {
+        original = text
+        self.filename = filename
+        self.warning = warning
+        _edited = State(initialValue: text)
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                Text(text)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+            VStack(alignment: .leading, spacing: 10) {
+                if let warning {
+                    Text(warning).font(.footnote).foregroundStyle(.orange)
+                }
+                Text(AppLanguage.text("ocr.edit.note"))
+                    .font(.footnote).foregroundStyle(.secondary)
+                TextEditor(text: $edited)
+                    .font(.body)
+                    .padding(4)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                HStack {
+                    Button(AppLanguage.text("adjust.reset")) { edited = original }
+                        .disabled(edited == original)
+                    Spacer()
+                    Button {
+                        exporting = true
+                    } label: {
+                        Label(AppLanguage.text("ocr.export.txt"), systemImage: "doc.badge.arrow.up")
+                    }
+                    .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
             }
+            .padding()
             .navigationTitle(AppLanguage.text("recognize"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("close")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { UIPasteboard.general.string = text } label: { Image(systemName: "doc.on.doc") }
+                    Button { UIPasteboard.general.string = edited } label: { Image(systemName: "doc.on.doc") }
                 }
-                ToolbarItem(placement: .primaryAction) { ShareLink(item: text) }
+                ToolbarItem(placement: .primaryAction) { ShareLink(item: edited) }
+            }
+            .fileExporter(isPresented: $exporting, document: OCRTextFile(text: edited),
+                          contentType: .plainText, defaultFilename: filename) { result in
+                if case .failure = result { exportFailed = true }
+            }
+            .alert(AppLanguage.text("ocr.export.fail"), isPresented: $exportFailed) {
+                Button(AppLanguage.text("alert.ok"), role: .cancel) {}
             }
         }
     }

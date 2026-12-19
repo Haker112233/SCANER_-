@@ -104,6 +104,9 @@ enum AppLanguage {
         "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
         "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
         "clean.page": ["Очистка", "Cleanup", "Limpiar", "Nettoyer", "Bereinigen", "Pulisci", "Limpar", "清理", "クリーンアップ", "تنظيف"],
+        "qr.scan": ["QR-коды", "QR codes", "Códigos QR", "Codes QR", "QR-Codes", "Codici QR", "Códigos QR", "二维码", "QRコード", "رموز QR"],
+        "qr.none": ["QR-коды не найдены на текущей странице.", "No QR codes found on this page.", "No se encontraron códigos QR.", "Aucun code QR trouvé.", "Keine QR-Codes gefunden.", "Nessun codice QR trovato.", "Nenhum código QR encontrado.", "当前页未找到二维码。", "このページにQRコードがありません。", "لم يتم العثور على رموز QR."],
+        "qr.fail": ["Не удалось распознать QR-коды.", "Could not read QR codes.", "No se pudieron leer los códigos QR.", "Impossible de lire les codes QR.", "QR-Codes konnten nicht gelesen werden.", "Impossibile leggere i codici QR.", "Não foi possível ler os códigos QR.", "无法读取二维码。", "QRコードを読み取れませんでした。", "تعذّرت قراءة رموز QR."],
         "book.spread": ["Разворот книги: две страницы", "Book spread: two pages", "Libro: dos páginas", "Livre : deux pages", "Buch: zwei Seiten", "Libro: due pagine", "Livro: duas páginas", "书籍：双页", "本：見開き2ページ", "كتاب: صفحتان"],
         "book.spread.note": ["В режиме «Книга» снимайте весь разворот, расположив корешок вертикально по центру. Границы каждой страницы можно исправить.", "In Book mode, capture the entire spread with the spine vertical and centered. Adjust each page’s borders afterward.", "En modo Libro, centra el lomo verticalmente y ajusta los bordes después.", "En mode Livre, centrez la reliure verticalement puis ajustez les bords.", "Im Buchmodus den Falz vertikal zentrieren; Ränder danach anpassen.", "In modalità Libro, centra il dorso in verticale e regola i bordi.", "No modo Livro, centralize a lombada na vertical e ajuste as bordas.", "书籍模式下将书脊垂直居中拍摄，之后可调整每页边缘。", "本モードで背を縦に中央へ配置し、撮影後に各ページの枠を調整します。", "في وضع الكتاب اجعل الكعب عمودياً في الوسط ثم اضبط حدود الصفحتين."],
         "clean.adaptive": ["Подбирать цвет бумаги", "Match paper color", "Igualar color del papel", "Adapter la couleur du papier", "Papierfarbe anpassen", "Adatta colore carta", "Combinar cor do papel", "匹配纸张颜色", "用紙の色に合わせる", "مطابقة لون الورق"],
@@ -3408,6 +3411,7 @@ struct DocumentView: View {
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
     @State private var protectionTarget: PDFProtectionTarget?
+    @State private var qrResult: QRPageResult?
     @State private var renamePrompt = false
     @State private var showSearch = false
     @State private var documentName: String
@@ -3527,6 +3531,7 @@ struct DocumentView: View {
             .sheet(item: $protectionTarget) { target in
                 PDFProtectionSheet(target: target)
             }
+            .sheet(item: $qrResult) { item in QRPageSheet(result: item) }
             .sheet(item: $recognized) { item in
                 TextSheet(text: item.value, filename: currentFileName, warning: item.warning)
             }
@@ -3668,6 +3673,7 @@ struct DocumentView: View {
                 editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
                 editorButton(AppLanguage.text("find"), "magnifyingglass") { showSearch = true }
                 editorButton(AppLanguage.text("signature"), "signature") { signing = true }
+                editorButton(AppLanguage.text("qr.scan"), "qrcode.viewfinder") { recognizeQR() }
                 editorButton(AppLanguage.text("delete"), "trash", destructive: true) {
                     if let page = holder.view.currentPage { requestDelete(page) }
                 }
@@ -3913,6 +3919,28 @@ struct DocumentView: View {
         }
     }
 
+    func recognizeQR() {
+        guard !working, let page = holder.view.currentPage, let snapshot = page.dataRepresentation else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            let result: [String]? = await runInBackground {
+                guard let source = PDFDocument(data: snapshot), let page = source.page(at: 0),
+                      let image = page.thumbnail(of: CGSize(width: 2800, height: 2800), for: .cropBox).cgImage else { return nil }
+                let request = VNDetectBarcodesRequest()
+                request.symbologies = [.qr]
+                do { try VNImageRequestHandler(cgImage: image).perform([request]) }
+                catch { return nil }
+                var seen = Set<String>()
+                return (request.results ?? []).compactMap { $0.payloadStringValue }
+                    .filter { seen.insert($0).inserted }
+            }
+            guard let result else { notice = AppLanguage.text("qr.fail"); return }
+            if result.isEmpty { notice = AppLanguage.text("qr.none") }
+            else { qrResult = QRPageResult(values: result) }
+        }
+    }
+
     func recognize() {
         guard !working, let doc = holder.view.document, let snapshot = doc.dataRepresentation() else { return }
         let visibleIndex = currentPageIndex
@@ -3999,6 +4027,46 @@ func readText(_ image: UIImage) -> String? {
         return nil
     }
     return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+}
+
+struct QRPageResult: Identifiable {
+    let id = UUID()
+    let values: [String]
+}
+
+struct QRPageSheet: View {
+    let result: QRPageResult
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(result.values, id: \.self) { value in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(value).textSelection(.enabled)
+                        HStack {
+                            Button {
+                                UIPasteboard.general.string = value
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .buttonStyle(.borderless)
+                            Spacer()
+                            ShareLink(item: value).buttonStyle(.borderless)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle(AppLanguage.text("qr.scan"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text("done")) { dismiss() }
+                }
+            }
+        }
+    }
 }
 
 struct RecognizedText: Identifiable {

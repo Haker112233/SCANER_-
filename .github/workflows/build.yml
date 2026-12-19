@@ -1,120 +1,35 @@
 name: build
 on: [push, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
   ipa:
-    runs-on: macos-latest
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-
-      - name: Validate scanner source and icon
-        shell: bash
+      - name: Archive NPS for iPhone
         run: |
           set -euo pipefail
-          test -s App.swift
-          test -s icon.png
-          python3 - <<'PY'
-          import struct
-          with open("icon.png", "rb") as f:
-              header = f.read(24)
-          if header[:8] != b"\x89PNG\r\n\x1a\n":
-              raise SystemExit("icon.png is not a valid PNG")
-          width, height = struct.unpack(">II", header[16:24])
-          if (width, height) != (1024, 1024):
-              raise SystemExit(f"App Store icon must be 1024x1024; got {width}x{height}")
-          PY
-
-      - name: Build unsigned IPA
-        shell: bash
-        run: |
-          set -euo pipefail
-          APP="Payload/NPS.app"
-          ASSET="BuildAssets.xcassets"
-          ICONSET="$ASSET/AppIcon.appiconset"
-          rm -rf Payload "$ASSET" NPS.ipa
-          mkdir -p "$APP" "$ICONSET"
-          cp icon.png "$ICONSET/AppIcon.png"
-          cat > "$ICONSET/Contents.json" <<'JSON'
-          {
-            "images": [
-              {
-                "filename": "AppIcon.png",
-                "idiom": "universal",
-                "platform": "ios",
-                "size": "1024x1024"
-              }
-            ],
-            "info": { "author": "xcode", "version": 1 }
-          }
-          JSON
-
-          xcrun --sdk iphoneos swiftc \
-            -target arm64-apple-ios17.0 \
-            -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
-            -parse-as-library \
-            -O \
-            App.swift \
-            -o "$APP/NPS" 2>&1 | tee swift-build.log
-
-          xcrun actool "$ASSET" \
-            --compile "$APP" \
-            --platform iphoneos \
-            --target-device iphone \
-            --minimum-deployment-target 17.0 \
-            --app-icon AppIcon \
-            --output-partial-info-plist "$RUNNER_TEMP/actool-info.plist"
-
-          cat > "$APP/Info.plist" <<'PLIST'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0"><dict>
-            <key>CFBundleExecutable</key><string>NPS</string>
-            <key>CFBundleIdentifier</key><string>com.example.myscanner</string>
-            <key>CFBundleName</key><string>NPS</string>
-            <key>CFBundleDisplayName</key><string>NPS</string>
-            <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>1.3.0</string>
-            <key>CFBundleVersion</key><string>5</string>
-            <key>MinimumOSVersion</key><string>17.0</string>
-            <key>LSRequiresIPhoneOS</key><true/>
-            <key>UIDeviceFamily</key><array><integer>1</integer></array>
-            <key>NSCameraUsageDescription</key><string>Камера нужна для сканирования документов.</string>
-            <key>NSPhotoLibraryUsageDescription</key><string>Доступ к фотографиям нужен, чтобы импортировать страницы.</string>
-            <key>NSPhotoLibraryAddUsageDescription</key><string>Доступ нужен для сохранения отсканированных документов.</string>
-            <key>NSFaceIDUsageDescription</key><string>Face ID защищает доступ к вашим документам.</string>
-            <key>CFBundleDevelopmentRegion</key><string>ru</string>
-            <key>CFBundleLocalizations</key><array><string>ru</string><string>en</string><string>es</string><string>fr</string><string>de</string><string>it</string><string>pt</string><string>zh-Hans</string><string>ja</string><string>ar</string></array>
-            <key>UILaunchScreen</key><dict/>
-          </dict></plist>
-          PLIST
-          /usr/libexec/PlistBuddy -c "Merge $RUNNER_TEMP/actool-info.plist" "$APP/Info.plist"
-          plutil -lint "$APP/Info.plist"
-          test -x "$APP/NPS"
-          test -s "$APP/Assets.car"
-          # внутри IPA обязательно должна быть папка Payload/NPS.app
-          /usr/bin/zip -qry NPS.ipa Payload
-          unzip -l NPS.ipa | grep -q "Payload/NPS.app/Info.plist"
-          test -s NPS.ipa
-
+          xcodebuild -version
+          plutil -lint Info.plist PrivacyInfo.xcprivacy NPS.xcodeproj/project.pbxproj
+          xcodebuild archive -project NPS.xcodeproj -scheme NPS -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/NPS.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
+          mkdir Payload
+          ditto "$RUNNER_TEMP/NPS.xcarchive/Products/Applications/NPS.app" Payload/NPS.app
+          test -s Payload/NPS.app/Assets.car
+          test -s Payload/NPS.app/PrivacyInfo.xcprivacy
+          xcrun lipo -verify_arch arm64 Payload/NPS.app/NPS
+          zip -qr NPS.ipa Payload
+          unzip -t NPS.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: NPS-unsigned-IPA
           path: NPS.ipa
           if-no-files-found: error
-
-      - name: Show compiler errors separately
+      - uses: actions/upload-artifact@v4
         if: failure()
-        shell: bash
-        run: |
-          if [ -f swift-build.log ]; then
-            echo "=== Swift errors (not deprecation warnings) ==="
-            grep -n -B 4 -A 8 -E '(^|[[:space:]])(fatal )?error:' swift-build.log || true
-          fi
-
-      - name: Save compiler log
-        if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: NPS-build-diagnostics
-          path: swift-build.log
-          if-no-files-found: ignore
-          retention-days: 7
+          name: build-log
+          path: build.log

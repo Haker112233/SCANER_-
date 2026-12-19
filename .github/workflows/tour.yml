@@ -1,0 +1,47 @@
+name: Record the iPhone app
+on:
+  push:
+    branches: [release/nps-2.1]
+    paths: ['Demo/**', '.github/workflows/tour.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build UI tests and boot iPhone
+        run: |
+          set -euo pipefail
+          mkdir -p Capture
+          python3 Demo/configure.py
+          ID=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for r,ds in reversed(list(json.load(sys.stdin)["devices"].items())) if "iOS" in r for d in ds if d["name"].startswith("iPhone") and "SE" not in d["name"]))')
+          echo "ID=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID" || true
+          xcrun simctl bootstatus "$ID" -b > /tmp/boot.log &
+          xcodebuild build-for-testing -project NPS.xcodeproj -scheme Tour -destination "id=$ID" -derivedDataPath /tmp/TourBuild -parallel-testing-enabled NO -quiet
+          wait
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+      - name: Record actual interactions
+        run: |
+          set -euo pipefail
+          python3 -c 'import time; print(time.time())' > Capture/start.txt
+          xcrun simctl io "$ID" recordVideo --codec=h264 --force Capture/screen.mp4 &
+          PID=$!
+          sleep 2
+          set +e
+          xcodebuild test-without-building -project NPS.xcodeproj -scheme Tour -destination "id=$ID" -derivedDataPath /tmp/TourBuild -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 2>&1 | tee Capture/tour.log
+          status=$?
+          kill -INT "$PID"
+          wait "$PID"
+          xcrun simctl io "$ID" screenshot Capture/last.png
+          ls -lh Capture
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NPS-tour
+          path: Capture/
+          retention-days: 7

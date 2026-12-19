@@ -3893,8 +3893,8 @@ struct PDFProtectionSheet: View {
                 guard let source = PDFDocument(data: snapshot), !source.isLocked,
                       source.pageCount > 0,
                       let data = source.dataRepresentation(options: [
-                        .userPasswordOption: secret,
-                        .ownerPasswordOption: UUID().uuidString
+                        PDFDocumentWriteOption.userPasswordOption.rawValue: secret,
+                        PDFDocumentWriteOption.ownerPasswordOption.rawValue: UUID().uuidString
                       ]),
                       let verification = PDFDocument(data: data),
                       verification.isEncrypted, verification.isLocked,

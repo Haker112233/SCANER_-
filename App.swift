@@ -42,6 +42,9 @@ enum AppLanguage {
 
     // порядок значений как в supported
     static let translations: [String: [String]] = [
+        "recent": ["Недавние","Recent","Recientes","Récents","Zuletzt","Recenti","Recentes","最近","最近","الأخيرة"],
+        "library": ["Все сканы","All scans","Escaneos","Numérisations","Alle Scans","Scansioni","Digitalizações","全部扫描","すべて","كل المسوحات"],
+        "start.scan": ["Сканировать","Scan","Escanear","Scanner","Scannen","Scansiona","Digitalizar","扫描","スキャン","مسح"],
         "app.name": ["NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS"],
         "add": ["Добавить", "Add", "Añadir", "Ajouter", "Hinzufügen", "Aggiungi", "Adicionar", "添加", "追加", "إضافة"],
         "alert.ok": ["ОК", "OK", "OK", "OK", "OK", "OK", "OK", "好", "OK", "حسنًا"],
@@ -1255,8 +1258,8 @@ struct ScanFlow: View {
                 .overlay {
                     if let q = camera.quad {
                         // рамка не должна перехватывать касания для фокуса
-                        Quad(points: q).fill(Color.mint.opacity(0.2)).allowsHitTesting(false)
-                        Quad(points: q).stroke(Color.mint, lineWidth: 3).allowsHitTesting(false)
+                        Quad(points: q).fill(Color.cyan.opacity(0.2)).allowsHitTesting(false)
+                        Quad(points: q).stroke(Color.cyan, lineWidth: 3).allowsHitTesting(false)
                     }
                 }
             if camera.denied { Text(AppLanguage.text("camera.permission")) }
@@ -1271,7 +1274,22 @@ struct ScanFlow: View {
                 }
                 if draftStripVisible { draftStrip }
             }
-            if pages.isEmpty || !draftStripVisible { focalLengthControl }
+            if pages.isEmpty || !draftStripVisible {
+                focalLengthControl
+                HStack(spacing: 4) {
+                    ForEach(ScanCaptureMode.allCases, id: \.rawValue) { mode in
+                        Button {
+                            captureModeBinding.wrappedValue = mode
+                        } label: {
+                            Text(mode.shortTitle).font(.subheadline.bold())
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .foregroundStyle(mode == captureMode ? Color.black : Color.white)
+                                .background(mode == captureMode ? Color.cyan : Color.clear, in: Capsule())
+                        }
+                    }
+                }.padding(.horizontal)
+            }
             HStack(alignment: .center) {
                 Button {
                     guard Date() > suppressModeTapUntil, !modeHoldActive else { return }
@@ -1279,7 +1297,7 @@ struct ScanFlow: View {
                 } label: {
                     Image(systemName: captureMode.symbol)
                         .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(highQualityScan ? Color.yellow : Color.mint)
+                        .foregroundStyle(highQualityScan ? Color.yellow : Color.cyan)
                         .frame(width: 56, height: 56)
                         .background(.white.opacity(0.12), in: Circle())
                 }
@@ -1323,7 +1341,7 @@ struct ScanFlow: View {
                 )
                 Spacer()
                 Button { camera.shoot() } label: {
-                    Circle().stroke(.white, lineWidth: 4).frame(width: 72, height: 72)
+                    Circle().fill(.white).padding(6).overlay(Circle().stroke(.white, lineWidth: 3)).frame(width: 72, height: 72)
                 }
                 Spacer()
                 if pages.isEmpty {
@@ -1359,7 +1377,7 @@ struct ScanFlow: View {
                         .font(.subheadline.weight(.semibold).monospacedDigit())
                     Text("\(focalMM) mm").font(.caption2.monospacedDigit())
                 }
-                .foregroundStyle(camera.zoom < 1.6 ? Color.mint : Color.white)
+                .foregroundStyle(camera.zoom < 1.6 ? Color.cyan : Color.white)
                 .frame(width: 58, height: 46)
                 .background(.white.opacity(0.12), in: Capsule())
             }
@@ -1370,7 +1388,7 @@ struct ScanFlow: View {
                     camera.setZoom(CGFloat(zoom))
                 } label: {
                     Text("\(zoom)×").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(abs(camera.zoom - CGFloat(zoom)) < 0.01 ? Color.mint : Color.white)
+                        .foregroundStyle(abs(camera.zoom - CGFloat(zoom)) < 0.01 ? Color.cyan : Color.white)
                         .frame(width: 44, height: 44)
                 }
             }
@@ -1466,8 +1484,8 @@ struct ScanFlow: View {
                                 DraftThumbnail(url: url).id("\(url.path)-\(draftRevision)")
                                     .frame(width: 58, height: 78)
                                     .padding(3)
-                                    .background(editingDraft == url ? Color.mint.opacity(0.15) : Color.clear)
-                                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(editingDraft == url ? Color.mint : Color.secondary.opacity(0.3), lineWidth: editingDraft == url ? 2 : 1))
+                                    .background(editingDraft == url ? Color.cyan.opacity(0.15) : Color.clear)
+                                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(editingDraft == url ? Color.cyan : Color.secondary.opacity(0.3), lineWidth: editingDraft == url ? 2 : 1))
                                 Text("\(index + 1)").font(.caption2.monospacedDigit())
                             }
                         }
@@ -1480,7 +1498,7 @@ struct ScanFlow: View {
                         VStack(spacing: 4) {
                             Image(uiImage: current.image).resizable().scaledToFit()
                                 .frame(width: 58, height: 78).padding(3)
-                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.mint, lineWidth: 2))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.cyan, lineWidth: 2))
                             Text("\(pages.count + 1)").font(.caption2.monospacedDigit())
                         }.id("new-capture")
                     }
@@ -1762,7 +1780,7 @@ struct Editor: View {
                         }
                     }
                 }
-                .stroke(Color.mint, lineWidth: 2)
+                .stroke(Color.cyan, lineWidth: 2)
                 ForEach(0..<4, id: \.self) { e in
                     Capsule()
                         .fill(Color.white.opacity(0.7))
@@ -1784,7 +1802,7 @@ struct Editor: View {
                 }
                 ForEach(0..<4, id: \.self) { i in
                     Circle()
-                        .fill(Color.mint.opacity(0.6))
+                        .fill(Color.cyan.opacity(0.6))
                         .frame(width: 34, height: 34)
                         .position(x: page.quad[i].x * geo.size.width, y: page.quad[i].y * geo.size.height)
                         .gesture(DragGesture(coordinateSpace: .named("crop")).onChanged { v in
@@ -1909,6 +1927,9 @@ struct Editor: View {
 }
 
 struct HomeView: View {
+    @State private var recent = true
+    @State private var justSaved: URL?
+    @State private var details: [URL: String] = [:]
     @State private var files: [URL] = []
     @AppStorage("appLanguage") private var appLanguage = "ru"
     @State private var scanning = false
@@ -1966,7 +1987,8 @@ struct HomeView: View {
     }
 
     var shown: [URL] {
-        files.filter {
+        if recent && query.isEmpty { return Array(files.prefix(10)) }
+        return files.filter {
             query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
                 || (texts[$0]?.localizedCaseInsensitiveContains(query) ?? false)
         }
@@ -1997,28 +2019,17 @@ struct HomeView: View {
 
     private var homeStage1: some View {
         homeList
-            .navigationTitle(files.isEmpty ? AppLanguage.text("app.name") : "")
+            .navigationTitle("NPS")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) {
-                if !files.isEmpty {
-                    HStack(alignment: .center, spacing: 8) {
-                        (Text("N").foregroundColor(Color(red: 0.84, green: 0.08, blue: 0.15))
-                         + Text("P").foregroundColor(Color(red: 0.0, green: 0.24, blue: 0.65))
-                         + Text("S").foregroundColor(.white))
-                            .font(.system(size: 25, weight: .bold, design: .rounded))
-                            .tracking(0.5)
-                            .fixedSize()
-                        Text("— это надежность, простота и удобство!")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.primary.opacity(0.85))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .allowsTightening(true)
+                if !files.isEmpty && query.isEmpty && !selecting {
+                    Picker("NPS", selection: $recent) {
+                        Text(AppLanguage.text("recent")).tag(true)
+                        Text(AppLanguage.text("library")).tag(false)
                     }
-                    .accessibilityElement(children: .combine)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal).padding(.vertical, 8)
+                    .background(.bar)
                 }
             }
             .toolbar { homeToolbar }
@@ -2083,8 +2094,16 @@ struct HomeView: View {
 
     private var homeStage6: some View {
         homeStage5
-            .navigationDestination(item: $opened) { url in DocumentView(url: url) }
-            .fullScreenCover(isPresented: $scanning) { ScanFlow(saved: { _ in reload() }) }
+            .navigationDestination(item: $opened) { url in DocumentView(url: url).preferredColorScheme(.dark) }
+            .fullScreenCover(isPresented: $scanning, onDismiss: {
+                if let url = justSaved {
+                    reload()
+                    opened = url
+                    justSaved = nil
+                }
+            }) {
+                ScanFlow(saved: { justSaved = $0 }).preferredColorScheme(.dark)
+            }
             .alert(AppLanguage.text("rename"), isPresented: renameAlertBinding) {
                 TextField(AppLanguage.text("name.placeholder"), text: $name)
                 Button(AppLanguage.text("save")) { rename() }
@@ -2135,14 +2154,12 @@ struct HomeView: View {
                     }
             }
         }
-        .scrollContentBackground(files.isEmpty && query.isEmpty ? .hidden : .visible)
-        .background {
-            if files.isEmpty && query.isEmpty { Color.black }
-        }
+        .listStyle(.plain)
         .overlay {
             if files.isEmpty && query.isEmpty {
                 EmptyLibraryBrand()
-                    .allowsHitTesting(false)
+            } else if shown.isEmpty && !indexing {
+                ContentUnavailableView.search(text: query)
             }
         }
         .onPreferenceChange(FileRowFramesKey.self) { rowFrames = $0 }
@@ -2185,10 +2202,6 @@ struct HomeView: View {
                 Label(AppLanguage.text("merge"), systemImage: "doc.on.doc")
             }
             .disabled(working || merging)
-            PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
-                Label(AppLanguage.text("from.photos"), systemImage: "photo.on.rectangle")
-            }
-            .disabled(working)
         }
     }
 
@@ -2294,11 +2307,23 @@ struct HomeView: View {
             .padding()
             .background(.bar)
         } else {
-            Button { scanning = true } label: {
-                Image(systemName: "camera.fill").font(.title).foregroundStyle(.black)
-                    .frame(width: 72, height: 72).background(Circle().fill(.mint))
+            HStack(spacing: 16) {
+                Spacer()
+                PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
+                    Image(systemName: "photo.on.rectangle").font(.title2)
+                        .frame(width: 54, height: 54).background(.regularMaterial, in: Circle())
+                }
+                .accessibilityLabel(AppLanguage.text("from.photos"))
+                Button { scanning = true } label: {
+                    Label(AppLanguage.text("start.scan"), systemImage: "camera.fill")
+                        .font(.headline).foregroundStyle(.white)
+                        .padding(.horizontal, 22).frame(height: 54)
+                        .background(Color(red: 0.02, green: 0.35, blue: 0.88), in: Capsule())
+                }
             }
-            .padding(.bottom, 8)
+            .disabled(working || merging)
+            .shadow(color: .black.opacity(0.17), radius: 7, y: 3)
+            .padding()
         }
     }
 
@@ -2359,10 +2384,26 @@ struct HomeView: View {
                 Image(systemName: selected.contains(url) ? "checkmark.circle.fill" : "circle")
                     .font(.title2)
                     .foregroundStyle(.tint)
+                    .onTapGesture { toggle(url) }
             }
-            Thumbnail(url: url)
-            Text(url.deletingPathExtension().lastPathComponent)
-            Spacer()
+            Button {
+                if selecting { toggle(url) } else { opened = url }
+            } label: {
+                HStack(spacing: 12) {
+                    Thumbnail(url: url)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(url.deletingPathExtension().lastPathComponent)
+                            .font(.headline).lineLimit(2)
+                        Text(details[url] ?? "PDF").font(.caption).foregroundStyle(.secondary)
+                    }.multilineTextAlignment(.leading)
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if !selecting {
+                ShareLink(item: url) {
+                    Image(systemName: "square.and.arrow.up").frame(width: 40, height: 44)
+                }.buttonStyle(.borderless).accessibilityLabel(AppLanguage.text("share"))
+            }
             Menu {
                 Button { opened = url } label: { Label(AppLanguage.text("open"), systemImage: "doc.text") }
                 Button {
@@ -2379,14 +2420,6 @@ struct HomeView: View {
             }
             .opacity(selecting ? 0 : 1)
             .disabled(selecting)
-        }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if selecting {
-                toggle(url)
-            } else {
-                opened = url
-            }
         }
     }
 
@@ -2406,10 +2439,17 @@ struct HomeView: View {
     }
 
     func reload() {
-        let all = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.contentModificationDateKey],
+        let all = (try? FileManager.default.contentsOfDirectory(at: docs, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
                                                                options: .skipsHiddenFiles)) ?? []
+        details = [:]
         files = all.filter { $0.pathExtension.lowercased() == "pdf" }
             .sorted { fileDate($0, .contentModificationDateKey) > fileDate($1, .contentModificationDateKey) }
+        for url in files {
+            let date = fileDate(url, .contentModificationDateKey).formatted(date: .abbreviated, time: .omitted)
+            let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            let size = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+            details[url] = "PDF · " + date + " · " + size
+        }
     }
 }
 
@@ -3388,9 +3428,9 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
             VStack(spacing: 4) {
                 PageThumbnail(page: page, rotation: page.rotation)
                     .padding(2)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(current ? Color.mint.opacity(0.15) : Color.clear))
-                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.mint : Color.secondary.opacity(0.25), lineWidth: current ? 2 : 1))
-                Text("\(indexPath.item + 1)").font(.caption2.monospacedDigit()).foregroundStyle(current ? Color.mint : Color.secondary)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(current ? Color.cyan.opacity(0.15) : Color.clear))
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.cyan : Color.secondary.opacity(0.25), lineWidth: current ? 2 : 1))
+                Text("\(indexPath.item + 1)").font(.caption2.monospacedDigit()).foregroundStyle(current ? Color.cyan : Color.secondary)
             }
         }.margins(.all, 0)
         cell.isAccessibilityElement = true
@@ -3732,7 +3772,7 @@ struct AppSettingsSheet: View {
                                 Text(title).foregroundStyle(.primary)
                                 Spacer()
                                 if selection == code {
-                                    Image(systemName: "checkmark").foregroundStyle(.mint)
+                                    Image(systemName: "checkmark").foregroundStyle(.cyan)
                                 }
                             }
                             .contentShape(Rectangle())
@@ -3766,8 +3806,7 @@ struct RootView: View {
         LockGate()
             .environment(\.layoutDirection, AppLanguage.current == "ar" ? .rightToLeft : .leftToRight)
             .environment(\.locale, Locale(identifier: language == "system" ? AppLanguage.current : language))
-            .preferredColorScheme(.dark)
-            .tint(.mint)
+            .tint(.blue)
     }
 }
 
@@ -4019,9 +4058,9 @@ struct ScanModeTools: View {
                 Image(systemName: symbol).font(.system(size: 19, weight: .medium))
                 Text(title).font(.caption2)
             }
-            .foregroundStyle(active ? Color.mint : Color.primary)
+            .foregroundStyle(active ? Color.cyan : Color.primary)
             .frame(minWidth: 64, minHeight: 44)
-            .background(active ? Color.mint.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .background(active ? Color.cyan.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -4347,54 +4386,20 @@ private struct DialTicks: Shape {
 /// Vector text stays crisp at every display scale; no bitmap splash or extra launch delay.
 private struct EmptyLibraryBrand: View {
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            brand(spacious: true)
-            brand(spacious: false)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black)
-        .accessibilityElement(children: .combine)
-    }
-
-    private func brand(spacious: Bool) -> some View {
-        VStack(spacing: spacious ? 24 : 12) {
-            Image(systemName: "doc.viewfinder")
-                .font(.system(size: spacious ? 38 : 26, weight: .ultraLight))
-                .foregroundStyle(.white.opacity(0.65))
-                .accessibilityHidden(true)
-            VStack(spacing: 12) {
-                Text("NPS")
-                    .font(.system(size: spacious ? 64 : 44, weight: .bold, design: .rounded))
-                    .tracking(9)
-                    .padding(.leading, 9)
-                Text("Надёжный Простой Сканер")
-                    .font(.system(size: spacious ? 19 : 16, weight: .medium))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Rectangle()
-                .fill(LinearGradient(colors: [.clear, .white.opacity(0.4), .clear],
-                                     startPoint: .leading, endPoint: .trailing))
-                .frame(width: 180, height: 1)
-                .padding(.vertical, spacious ? 4 : 0)
-                .accessibilityHidden(true)
-            VStack(spacing: 8) {
-                Text("DEVELOPED BY")
-                    .font(.system(size: 10, weight: .medium)).tracking(3)
-                    .foregroundStyle(.white.opacity(0.5))
-                Text("Hizenberg")
-                    .font(.system(size: spacious ? 23 : 19, weight: .semibold, design: .rounded))
-                    .tracking(1)
-            }
-            Text("Надёжность. Простота. Удобство.")
-                .font(.system(size: 12, weight: .regular))
-                .foregroundStyle(.white.opacity(0.6))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 28)
-        .padding(.vertical, spacious ? 32 : 12)
-        .frame(maxWidth: 420)
+        VStack(spacing: 20) {
+            ZStack {
+                ForEach([-12, 9, 0], id: \.self) { angle in
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                        .frame(width: 110, height: 146)
+                        .shadow(color: .blue.opacity(0.17), radius: 10, y: 5)
+                        .rotationEffect(.degrees(Double(angle)))
+                }
+                Image(systemName: "doc.viewfinder").font(.system(size: 60)).foregroundStyle(.blue)
+            }.padding()
+            Text(AppLanguage.text("library")).font(.title2.bold())
+            Text(AppLanguage.text("start.scan") + " · " + AppLanguage.text("from.photos"))
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }.padding().allowsHitTesting(false)
     }
 }

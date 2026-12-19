@@ -20,7 +20,7 @@ jobs:
           ditto "$RUNNER_TEMP/NPS.xcarchive/Products/Applications/NPS.app" Payload/NPS.app
           test -s Payload/NPS.app/Assets.car
           test -s Payload/NPS.app/PrivacyInfo.xcprivacy
-          xcrun lipo -verify_arch arm64 Payload/NPS.app/NPS
+          xcrun lipo Payload/NPS.app/NPS -verify_arch arm64
           zip -qr NPS.ipa Payload
           unzip -t NPS.ipa
       - uses: actions/upload-artifact@v4

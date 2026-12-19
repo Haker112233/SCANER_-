@@ -837,7 +837,15 @@ struct Page {
 final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     @Published var quad: [CGPoint]?
     @Published var denied = false
-    @Published var auto = true
+    @Published var auto = true {
+        didSet {
+            let enabled = auto
+            queue.async {
+                self.autoEnabled = enabled
+                self.resetTracking()
+            }
+        }
+    }
     // 0 выкл, 1 вкл, 2 авто; запоминается между страницами и запусками
     @Published var flash = UserDefaults.standard.integer(forKey: "flash") {
         didSet { UserDefaults.standard.set(flash, forKey: "flash") }
@@ -851,8 +859,21 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var configured = false
     private var captureHighQuality = false
     private var automaticCapturePaused = false
-    private var last: [CGPoint] = []
-    private var stable = 0
+    private var autoEnabled = true
+    private var anchor: [CGPoint] = []
+    private var smoothed: [CGPoint] = []
+    private var stableSince: TimeInterval?
+    private var lastDetectionAt: TimeInterval = 0
+    private var focusedForAnchor = false
+    private var awaitingNextPage = false
+
+    private func resetTracking() {
+        anchor = []
+        smoothed = []
+        stableSince = nil
+        lastDetectionAt = 0
+        focusedForAnchor = false
+    }
     private var busy = false
     private var readyAt = Date()
 
@@ -862,8 +883,8 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             if ok {
                 self.queue.async {
                     self.configure()
-                    self.stable = 0
-                    self.busy = false
+                    self.resetTracking()
+                    self.awaitingNextPage = false
                     self.readyAt = Date().addingTimeInterval(1.5)
                     if !self.session.isRunning { self.session.startRunning() }
                 }
@@ -872,7 +893,12 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func stop() {
-        queue.async { self.session.stopRunning() }
+        queue.async {
+            self.awaitingNextPage = true
+            self.resetTracking()
+            self.session.stopRunning()
+            DispatchQueue.main.async { self.quad = nil }
+        }
     }
 
     private func configure() {
@@ -910,21 +936,21 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                   (try? device.lockForConfiguration()) != nil else { return }
             device.videoZoomFactor = min(value, device.activeFormat.videoMaxZoomFactor)
             device.unlockForConfiguration()
-            self.stable = 0
+            self.resetTracking()
         }
     }
 
     func setModeDialVisible(_ visible: Bool) {
         queue.async {
             self.automaticCapturePaused = visible
-            self.stable = 0
+            self.resetTracking()
             self.readyAt = Date().addingTimeInterval(1)
         }
     }
 
     func resetForModeChange() {
         queue.async {
-            self.stable = 0
+            self.resetTracking()
             self.readyAt = Date().addingTimeInterval(1.5)
         }
     }
@@ -932,7 +958,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func shoot() { queue.async { self.capture() } }
 
     private func capture() {
-        if busy || automaticCapturePaused || !session.isRunning { return }
+        if busy || awaitingNextPage || automaticCapturePaused || !session.isRunning { return }
         busy = true
         captureHighQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
         takeWhenSharp(attempt: 0)
@@ -940,7 +966,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     // не щёлкаем, пока камера ещё наводится (ждём не дольше 2 секунд)
     private func takeWhenSharp(attempt: Int) {
-        guard session.isRunning else {
+        guard session.isRunning, !awaitingNextPage, !automaticCapturePaused else {
             busy = false
             return
         }
@@ -960,7 +986,12 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard !busy, !awaitingNextPage, !automaticCapturePaused, session.isRunning,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastDetectionAt >= 0.10 else { return }
+        if lastDetectionAt > 0, now - lastDetectionAt > 0.45 { resetTracking() }
+        lastDetectionAt = now
         var found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
         if let points = found, UserDefaults.standard.bool(forKey: "book") {
             let input = CIImage(cvPixelBuffer: buffer)
@@ -970,19 +1001,47 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                 found = trimAtGutter(points, in: cg).quad
             }
         }
-        if let found, last.count == 4, zip(found, last).allSatisfy({ hypot($0.x - $1.x, $0.y - $1.y) < 0.02 }) {
-            stable += 1
+        guard let found, found.count == 4, found.allSatisfy({
+            $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y)
+        }) else {
+            resetTracking()
+            lastDetectionAt = now
+            DispatchQueue.main.async { self.quad = nil }
+            return
+        }
+        // Compare against a fixed anchor, not the previous frame: slow drift is motion too.
+        let still = anchor.count == 4 && zip(found, anchor).allSatisfy {
+            hypot($0.x - $1.x, $0.y - $1.y) < 0.018
+        }
+        if still {
+            smoothed = zip(smoothed, found).map { pair in
+                CGPoint(x: pair.0.x * 0.65 + pair.1.x * 0.35,
+                        y: pair.0.y * 0.65 + pair.1.y * 0.35)
+            }
         } else {
-            stable = 0
+            anchor = found
+            smoothed = found
+            stableSince = now
+            focusedForAnchor = false
         }
-        last = found ?? []
-        if stable == 4, let found { focus(on: found) }
-        let requiredFrames = UserDefaults.standard.bool(forKey: "highQualityScan") ? 28 : 15
-        let ready = !automaticCapturePaused && stable > requiredFrames && Date() > readyAt
-        DispatchQueue.main.async {
-            self.quad = found
-            if self.auto && ready { self.shoot() }
+        let overlay = smoothed
+        DispatchQueue.main.async { self.quad = overlay }
+        guard autoEnabled, Date() > readyAt, let since = stableSince else { return }
+        if !focusedForAnchor, now - since >= 0.25 {
+            focusedForAnchor = true
+            focus(on: found)
+            stableSince = now
+            return
         }
+        // Require a complete page with a small margin before automatic capture.
+        let inside = found.allSatisfy {
+            $0.x > 0.008 && $0.x < 0.992 && $0.y > 0.008 && $0.y < 0.992
+        }
+        let hold: TimeInterval = UserDefaults.standard.bool(forKey: "highQualityScan") ? 1.1 : 0.65
+        guard focusedForAnchor, inside, now - since >= hold,
+              let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+              !device.isAdjustingFocus, !device.isAdjustingExposure else { return }
+        capture()
     }
 
     private var manualFocusUntil = Date.distantPast
@@ -991,7 +1050,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func focus(at point: CGPoint) {
         queue.async {
             self.manualFocusUntil = Date().addingTimeInterval(5)
-            self.stable = 0
+            self.resetTracking()
             self.apply(focus: point)
         }
     }
@@ -1022,10 +1081,17 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let image = photo.fileDataRepresentation().flatMap { UIImage(data: $0) }
-        let quality = captureHighQuality
-        queue.async { self.busy = false }
-        if let image {
-            DispatchQueue.main.async { self.onPhoto?(image, quality) }
+        queue.async {
+            let quality = self.captureHighQuality
+            self.busy = false
+            guard !self.awaitingNextPage else { return }
+            self.resetTracking()
+            if let image, error == nil {
+                self.awaitingNextPage = true
+                DispatchQueue.main.async { self.onPhoto?(image, quality) }
+            } else {
+                self.readyAt = Date().addingTimeInterval(0.7)
+            }
         }
     }
 }

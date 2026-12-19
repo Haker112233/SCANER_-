@@ -1952,7 +1952,9 @@ struct ScanFlow: View {
     private func captureTool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                .foregroundStyle(destructive ? Color.red : Color.cyan)
+                .frame(width: 44, height: 34).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
                 Text(title).font(.caption2)
             }.frame(minWidth: 64, minHeight: 44)
         }.buttonStyle(.plain)
@@ -2390,7 +2392,7 @@ struct Editor: View {
             HStack {
                 Button(existing ? AppLanguage.text("cancel") : AppLanguage.text("continue"), action: existing ? close : next).buttonStyle(.bordered)
                 Spacer()
-                Button(existing ? AppLanguage.text("apply") : AppLanguage.text("save.pdf"), action: save).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                Button(existing ? AppLanguage.text("apply") : AppLanguage.text("save.pdf"), action: save).buttonStyle(.borderedProminent).foregroundStyle(.white)
             }
             .controlSize(.large)
             .padding()
@@ -2652,8 +2654,9 @@ struct Editor: View {
     func tool(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
-                Image(systemName: icon).font(.title2)
-                Text(title).font(.caption)
+                Image(systemName: icon).font(.title3).foregroundStyle(.cyan)
+                    .frame(width: 44, height: 34).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                Text(title).font(.caption).foregroundStyle(.primary)
             }
             .frame(minWidth: 64, minHeight: 44)
         }
@@ -2755,6 +2758,22 @@ struct HomeView: View {
     @State private var indexing = false
     @AppStorage("lock") private var lock = false
     @State private var showSettings = false
+    @State private var showBackup = false
+    private func didRestore(_ receipt: LibraryBackup.Receipt) {
+        var updated = folders
+        var starred = favorites
+        for name in receipt.folders where !updated.names.contains(name) { updated.names.append(name) }
+        for item in receipt.entries {
+            if let folder = item.folder { updated.membership[item.name] = folder }
+            if item.favorite { starred.insert(item.name) }
+        }
+        folderData = updated.encoded
+        storeFavorites(starred)
+        query = ""
+        libraryTab = 0
+        selectFolder(nil)
+        reload()
+    }
 
     private var deleteAlertBinding: Binding<Bool> {
         Binding(
@@ -2861,10 +2880,20 @@ struct HomeView: View {
 
     private var libraryHeader: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("NPS").font(.largeTitle.bold())
+            HStack(spacing: 10) {
+                Image(systemName: "viewfinder.rectangular")
+                    .font(.title2.bold()).foregroundStyle(.white).frame(width: 40, height: 40)
+                    .background(StudioStyle.brand, in: RoundedRectangle(cornerRadius: 12))
+                Text("NPS").font(.system(size: 30, weight: .bold, design: .rounded))
+                Text("\(files.count)").font(.subheadline.monospacedDigit().bold()).foregroundStyle(.secondary)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(.quaternary, in: Capsule())
                 Spacer()
-                Text("\(files.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Button { showBackup = true } label: {
+                    Image(systemName: "icloud.and.arrow.up").font(.title2).frame(width: 44, height: 44)
+                }
+                .disabled(working || merging || selecting)
+                .accessibilityLabel(studio("Копия библиотеки","Library backup"))
             }
             Picker("", selection: $libraryTab) {
                 Text(AppLanguage.text("library.all")).tag(0)
@@ -2939,6 +2968,9 @@ struct HomeView: View {
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
             .toolbar { homeToolbar }
+            .sheet(isPresented: $showBackup) {
+                BackupPanel(files: files, folders: folders, favorites: favorites, installed: didRestore)
+            }
             .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
     }
 
@@ -3067,6 +3099,11 @@ struct HomeView: View {
             }
             ForEach(shown, id: \.self) { url in
                 row(url)
+                    .padding(12)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .listRowInsets(EdgeInsets(top: 5, leading: 14, bottom: 5, trailing: 14))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
                     .background {
                         GeometryReader { geometry in
                             Color.clear.preference(key: FileRowFramesKey.self,
@@ -3076,6 +3113,8 @@ struct HomeView: View {
             }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .background(Color(uiColor: .systemGroupedBackground))
         .overlay {
             if files.isEmpty && query.isEmpty {
                 EmptyLibraryBrand()
@@ -3230,7 +3269,6 @@ struct HomeView: View {
             .background(.bar)
         } else {
             HStack(spacing: 16) {
-                Spacer()
                 PhotosPicker(selection: $imported, selectionBehavior: .ordered, matching: .images) {
                     Image(systemName: "photo.on.rectangle").font(.title2)
                         .frame(width: 54, height: 54).background(.regularMaterial, in: Circle())
@@ -3240,7 +3278,7 @@ struct HomeView: View {
                     Label(AppLanguage.text("start.scan"), systemImage: "camera.fill")
                         .font(.headline).foregroundStyle(.white)
                         .padding(.horizontal, 22).frame(height: 54)
-                        .background(Color(red: 0.02, green: 0.35, blue: 0.88), in: Capsule())
+                        .background(StudioStyle.brand, in: Capsule())
                 }
             }
             .disabled(working || merging)
@@ -3687,7 +3725,7 @@ struct DocumentView: View {
             }
             .sheet(item: $qrResult) { item in QRPageSheet(result: item) }
             .sheet(item: $recognized) { item in
-                TextSheet(text: item.value, filename: currentFileName, warning: item.warning)
+                TextSheet(text: item.value, filename: currentFileName, warning: item.warning, pdf: item.pdf)
             }
             .sheet(isPresented: $showSearch) {
                 PDFSearchSheet(document: holder.view.document, select: { selection in
@@ -3840,7 +3878,9 @@ struct DocumentView: View {
 
     private func editorTool(_ title: String, _ symbol: String, destructive: Bool = false) -> some View {
         VStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                .foregroundStyle(destructive ? Color.red : Color.cyan)
+                .frame(width: 44, height: 34).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
             Text(title).font(.caption2)
         }
         .foregroundStyle(destructive ? Color.red : Color.primary)
@@ -4116,7 +4156,7 @@ struct DocumentView: View {
             }
             if !result.text.isEmpty {
                 let warning = result.errors > 0 ? AppLanguage.format("ocr.partial", result.errors) : nil
-                recognized = RecognizedText(value: result.text, warning: warning)
+                recognized = RecognizedText(value: result.text, warning: warning, pdf: result.data)
             } else {
                 notice = result.errors > 0 ? AppLanguage.text("ocr.fail") : AppLanguage.text("ocr.none")
             }
@@ -4227,6 +4267,7 @@ struct RecognizedText: Identifiable {
     let id = UUID()
     let value: String
     let warning: String?
+    let pdf: Data
 }
 
 struct PDFSearchSheet: View {
@@ -4441,12 +4482,24 @@ enum OfficeTextExport {
     }
 
     static func word(_ text: String) -> Data {
-        let paragraphs = text.replacingOccurrences(of: "\r\n", with: "\n")
-            .replacingOccurrences(of: "\r", with: "\n")
-            .components(separatedBy: "\n").map { line in
-                "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(line)
-                    + "</w:t></w:r></w:p>"
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
+        func paragraph(_ value: String) -> String {
+            "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(value) + "</w:t></w:r></w:p>"
+        }
+        let paragraphs: String
+        if text.contains("\t") {
+            let rows = lines.map { $0.components(separatedBy: "\t") }
+            let count = rows.map { $0.count }.max() ?? 1
+            let width = 9000 / max(1, count)
+            let cols = String(repeating: "<w:gridCol w:w=\"\(width)\"/>", count: count)
+            let rendered = rows.map { row in
+                let cells = (0..<count).map { i in
+                    "<w:tc><w:tcPr><w:tcW w:w=\"\(width)\" w:type=\"dxa\"/></w:tcPr>" + paragraph(i < row.count ? row[i] : "") + "</w:tc>"
+                }.joined()
+                return "<w:tr>" + cells + "</w:tr>"
             }.joined()
+            paragraphs = "<w:tbl><w:tblGrid>" + cols + "</w:tblGrid>" + rendered + "</w:tbl><w:p/>"
+        } else { paragraphs = lines.map(paragraph).joined() }
         let document = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
             + paragraphs + "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>"
         let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"
@@ -4479,7 +4532,7 @@ enum OfficeTextExport {
             }
             rows += "</row>"
         }
-        let sheet = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + rows + "</sheetData></worksheet>"
+        let sheet = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetFormatPr defaultColWidth=\"22\" defaultRowHeight=\"17\"/><sheetData>" + rows + "</sheetData></worksheet>"
         let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
         let root = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
         let workbook = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"OCR\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
@@ -4632,7 +4685,7 @@ struct OCRTextFile: FileDocument {
 }
 
 struct OCROfficeFile: FileDocument {
-    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType, OfficeTextExport.excelType, OfficeTextExport.powerPointType] }
+    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType, OfficeTextExport.excelType, OfficeTextExport.powerPointType, .plainText, .pdf] }
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -4641,100 +4694,6 @@ struct OCROfficeFile: FileDocument {
     }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
         FileWrapper(regularFileWithContents: data)
-    }
-}
-
-struct TextSheet: View {
-    let original: String
-    let filename: String
-    let warning: String?
-    @State private var edited: String
-    @State private var exporting = false
-    @State private var exportFailed = false
-    @State private var exportingOffice = false
-    @State private var officeFile: OCROfficeFile?
-    @State private var officeType = OfficeTextExport.wordType
-    @State private var officeExtension = "docx"
-    @Environment(\.dismiss) private var dismiss
-
-    init(text: String, filename: String, warning: String?) {
-        original = text
-        self.filename = filename
-        self.warning = warning
-        _edited = State(initialValue: text)
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 10) {
-                if let warning {
-                    Text(warning).font(.footnote).foregroundStyle(.orange)
-                }
-                Text(AppLanguage.text("ocr.edit.note"))
-                    .font(.footnote).foregroundStyle(.secondary)
-                TextEditor(text: $edited)
-                    .font(.body)
-                    .padding(4)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
-                HStack {
-                    Button(AppLanguage.text("adjust.reset")) { edited = original }
-                        .disabled(edited == original)
-                    Spacer()
-                    Button {
-                        exporting = true
-                    } label: {
-                        Label(AppLanguage.text("ocr.export.txt"), systemImage: "doc.badge.arrow.up")
-                    }
-                    .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Menu {
-                        Button("Word (.docx)") {
-                            officeType = OfficeTextExport.wordType
-                            officeExtension = "docx"
-                            officeFile = OCROfficeFile(data: OfficeTextExport.word(edited))
-                            exportingOffice = true
-                        }
-                        Button("Excel (.xlsx)") {
-                            officeType = OfficeTextExport.excelType
-                            officeExtension = "xlsx"
-                            officeFile = OCROfficeFile(data: OfficeTextExport.excel(edited))
-                            exportingOffice = true
-                        }
-                        Button("PowerPoint (.pptx)") {
-                            officeType = OfficeTextExport.powerPointType
-                            officeExtension = "pptx"
-                            guard edited.utf8.count <= 300_000 else { exportFailed = true; return }
-                            officeFile = OCROfficeFile(data: OfficeTextExport.powerPoint(edited))
-                            exportingOffice = true
-                        }
-                    } label: {
-                        Label(AppLanguage.text("export"), systemImage: "doc.text")
-                    }
-                    .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .fileExporter(isPresented: $exportingOffice, document: officeFile,
-                                  contentType: officeType, defaultFilename: filename + "." + officeExtension) { result in
-                        officeFile = nil
-                        if case .failure = result { exportFailed = true }
-                    }
-                }
-            }
-            .padding()
-            .navigationTitle(AppLanguage.text("recognize"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("close")) { dismiss() } }
-                ToolbarItem(placement: .primaryAction) {
-                    Button { UIPasteboard.general.string = edited } label: { Image(systemName: "doc.on.doc") }
-                }
-                ToolbarItem(placement: .primaryAction) { ShareLink(item: edited) }
-            }
-            .fileExporter(isPresented: $exporting, document: OCRTextFile(text: edited),
-                          contentType: .plainText, defaultFilename: filename) { result in
-                if case .failure = result { exportFailed = true }
-            }
-            .alert(AppLanguage.text("ocr.export.fail"), isPresented: $exportFailed) {
-                Button(AppLanguage.text("alert.ok"), role: .cancel) {}
-            }
-        }
     }
 }
 
@@ -5212,8 +5171,8 @@ struct AppSettingsSheet: View {
                     Text(AppLanguage.text("book.spread.note"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("NPS 1.3") {
-                    let base = "https://github.com/Haker112233/SCANER_-/blob/release/nps-1.3/"
+                Section("NPS 2.0") {
+                    let base = "https://github.com/Haker112233/SCANER_-/blob/release/nps-2.0/"
                     if let privacy = URL(string: base + "PRIVACY.md"), let support = URL(string: base + "SUPPORT.md") {
                         Link(AppLanguage.text("privacy.link"), destination: privacy)
                         Link(AppLanguage.text("support.link"), destination: support)
@@ -5263,7 +5222,7 @@ struct RootView: View {
         LockGate()
             .environment(\.layoutDirection, AppLanguage.current == "ar" ? .rightToLeft : .leftToRight)
             .environment(\.locale, Locale(identifier: language == "system" ? AppLanguage.current : language))
-            .tint(.blue)
+            .tint(StudioStyle.accent)
     }
 }
 
@@ -5279,7 +5238,7 @@ struct LockGate: View {
             } else {
                 VStack(spacing: 20) {
                     Image(systemName: "lock.fill").font(.largeTitle)
-                    Button(AppLanguage.text("lock.unlock"), action: unlock).buttonStyle(.borderedProminent).foregroundStyle(.black)
+                    Button(AppLanguage.text("lock.unlock"), action: unlock).buttonStyle(.borderedProminent).foregroundStyle(.white)
                 }
                 .onAppear(perform: unlock)
             }
@@ -5512,7 +5471,9 @@ struct ScanModeTools: View {
     private func modeButton(_ title: String, _ symbol: String, active: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                Image(systemName: symbol).font(.system(size: 18, weight: .medium))
+                .foregroundStyle(destructive ? Color.red : Color.cyan)
+                .frame(width: 44, height: 34).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
                 Text(title).font(.caption2)
             }
             .foregroundStyle(active ? Color.cyan : Color.primary)
@@ -5857,27 +5818,5 @@ private struct DialTicks: Shape {
             path.addLine(to: CGPoint(x: center.x + cos(radians) * (radius - length), y: center.y + sin(radians) * (radius - length)))
         }
         return path
-    }
-}
-
-
-/// Vector text stays crisp at every display scale; no bitmap splash or extra launch delay.
-private struct EmptyLibraryBrand: View {
-    var body: some View {
-        VStack(spacing: 20) {
-            ZStack {
-                ForEach([-12, 9, 0], id: \.self) { angle in
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                        .frame(width: 110, height: 146)
-                        .shadow(color: .blue.opacity(0.17), radius: 10, y: 5)
-                        .rotationEffect(.degrees(Double(angle)))
-                }
-                Image(systemName: "doc.viewfinder").font(.system(size: 60)).foregroundStyle(.blue)
-            }.padding()
-            Text(AppLanguage.text("library")).font(.title2.bold())
-            Text(AppLanguage.text("start.scan") + " · " + AppLanguage.text("from.photos"))
-                .foregroundStyle(.secondary).multilineTextAlignment(.center)
-        }.padding().allowsHitTesting(false)
     }
 }

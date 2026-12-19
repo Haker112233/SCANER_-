@@ -76,6 +76,9 @@
 			<key>children</key>
 			<array>
 				<string>00000000000000000000000A</string>
+				<string>0000000000000000000003E8</string>
+				<string>0000000000000000000003E9</string>
+				<string>0000000000000000000003EA</string>
 				<string>00000000000000000000000B</string>
 				<string>00000000000000000000000C</string>
 				<string>00000000000000000000000D</string>
@@ -189,6 +192,9 @@
 			<key>files</key>
 			<array>
 				<string>000000000000000000000014</string>
+				<string>00000000000000000000044C</string>
+				<string>00000000000000000000044D</string>
+				<string>00000000000000000000044E</string>
 			</array>
 			<key>isa</key>
 			<string>PBXSourcesBuildPhase</string>
@@ -301,13 +307,13 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>5</string>
+				<string>6</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Info.plist</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
 				<string>$(inherited) @executable_path/Frameworks</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.3.0</string>
+				<string>2.0.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.haker112233.npsscanner</string>
 				<key>PRODUCT_NAME</key>
@@ -331,13 +337,13 @@
 				<key>CODE_SIGN_STYLE</key>
 				<string>Automatic</string>
 				<key>CURRENT_PROJECT_VERSION</key>
-				<string>5</string>
+				<string>6</string>
 				<key>INFOPLIST_FILE</key>
 				<string>Info.plist</string>
 				<key>LD_RUNPATH_SEARCH_PATHS</key>
 				<string>$(inherited) @executable_path/Frameworks</string>
 				<key>MARKETING_VERSION</key>
-				<string>1.3.0</string>
+				<string>2.0.0</string>
 				<key>PRODUCT_BUNDLE_IDENTIFIER</key>
 				<string>com.haker112233.npsscanner</string>
 				<key>PRODUCT_NAME</key>
@@ -351,6 +357,60 @@
 			<string>XCBuildConfiguration</string>
 			<key>name</key>
 			<string>Release</string>
+		</dict>
+		<key>0000000000000000000003E8</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>Studio.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>0000000000000000000003E9</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>LibraryBackup.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>0000000000000000000003EA</key>
+		<dict>
+			<key>isa</key>
+			<string>PBXFileReference</string>
+			<key>lastKnownFileType</key>
+			<string>sourcecode.swift</string>
+			<key>path</key>
+			<string>ScanTools.swift</string>
+			<key>sourceTree</key>
+			<string>&lt;group&gt;</string>
+		</dict>
+		<key>00000000000000000000044C</key>
+		<dict>
+			<key>fileRef</key>
+			<string>0000000000000000000003E8</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>00000000000000000000044D</key>
+		<dict>
+			<key>fileRef</key>
+			<string>0000000000000000000003E9</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
+		</dict>
+		<key>00000000000000000000044E</key>
+		<dict>
+			<key>fileRef</key>
+			<string>0000000000000000000003EA</string>
+			<key>isa</key>
+			<string>PBXBuildFile</string>
 		</dict>
 	</dict>
 	<key>rootObject</key>

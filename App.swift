@@ -219,6 +219,10 @@ enum AppLanguage {
         "scan.single": ["По одной", "Single", "Una página", "Une page", "Einzeln", "Singola", "Uma página", "单页", "単ページ", "صفحة واحدة"],
         "scan.receipt": ["Чек", "Receipt", "Recibo", "Reçu", "Beleg", "Ricevuta", "Recibo", "收据", "領収書", "إيصال"],
         "scan.card": ["Визитка", "Business card", "Tarjeta", "Carte de visite", "Visitenkarte", "Biglietto", "Cartão", "名片", "名刺", "بطاقة عمل"],
+        "id.pair.title": ["Две стороны удостоверения", "Two sides of ID", "Dos lados de identificación", "Recto verso de la pièce", "Zwei Ausweisseiten", "Due lati del documento", "Dois lados do documento", "证件正反面", "身分証の両面", "وجها الهوية"],
+        "id.pair.one": ["На одном листе A4", "On one A4 sheet", "En una hoja A4", "Sur une feuille A4", "Auf einem A4-Blatt", "Su un foglio A4", "Em uma folha A4", "合并到一张 A4", "A4一枚にまとめる", "على ورقة A4 واحدة"],
+        "id.pair.separate": ["На отдельных страницах", "On separate pages", "En páginas separadas", "Sur des pages séparées", "Auf getrennten Seiten", "Su pagine separate", "Em páginas separadas", "分别保存两页", "別々のページ", "في صفحات منفصلة"],
+        "id.pair.note": ["Первая сторона сверху, вторая снизу. Обе сохраняются без растягивания. Проверьте порядок страниц.", "First side above, second below. Both keep their proportions. Check page order.", "Primera cara arriba, segunda abajo, sin deformación.", "Première face en haut, seconde en bas, sans déformation.", "Erste Seite oben, zweite unten, ohne Verzerrung.", "Primo lato sopra, secondo sotto, senza deformazioni.", "Primeiro lado acima, segundo abaixo, sem distorção.", "第一面在上，第二面在下，保持比例。", "上に表面、下に裏面。縦横比を維持します。", "الوجه الأول أعلى والثاني أسفل مع الحفاظ على النسب."],
         "scan.id": ["Удостоверение", "ID card", "Identificación", "Identité", "Ausweis", "Identità", "Identidade", "证件", "身分証", "هوية"],
         "scan.board": ["Доска", "Whiteboard", "Pizarra", "Tableau", "Whiteboard", "Lavagna", "Quadro", "白板", "ホワイトボード", "سبورة"],
         "library.all": ["Все", "All", "Todos", "Tous", "Alle", "Tutti", "Todos", "全部", "すべて", "الكل"],
@@ -381,6 +385,52 @@ enum PDFFileBuilder {
             context.restoreGState()
         }
         return lines.joined(separator: "\n")
+    }
+
+    // A two-sided ID is an explicit export choice, never an automatic
+    // destructive transformation of a normal multi-page scan.
+    static func writeIDPair(imageURLs: [URL], to destination: URL, searchable: Bool) throws -> Int {
+        guard imageURLs.count == 2 else { return 0 }
+        let temporary = destination.deletingLastPathComponent()
+            .appendingPathComponent(".scanpro-id-\(UUID().uuidString).pdf")
+        let margin: CGFloat = 42
+        let gap: CGFloat = 28
+        let slotHeight = (pageRect.height - 2 * margin - gap) / 2
+        var written = 0
+        do {
+            try UIGraphicsPDFRenderer(bounds: pageRect).writePDF(to: temporary) { context in
+                context.beginPage()
+                for (index, url) in imageURLs.enumerated() {
+                    autoreleasepool {
+                        guard let provider = CGDataProvider(url: url as CFURL),
+                              let image = CGImage(jpegDataProviderSource: provider, decode: nil,
+                                                  shouldInterpolate: true, intent: .defaultIntent) else { return }
+                        let slot = CGRect(x: margin, y: margin + CGFloat(index) * (slotHeight + gap),
+                                          width: pageRect.width - 2 * margin, height: slotHeight)
+                        let scale = min(slot.width / CGFloat(image.width), slot.height / CGFloat(image.height))
+                        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+                        let rect = CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2,
+                                          width: size.width, height: size.height)
+                        UIImage(cgImage: image).draw(in: rect)
+                        if searchable { addTextLayer(image, in: rect, context: context.cgContext) }
+                        written += 1
+                    }
+                }
+            }
+            guard written == 2, let pdf = PDFDocument(url: temporary), pdf.pageCount == 1 else {
+                try? FileManager.default.removeItem(at: temporary)
+                return 0
+            }
+            if FileManager.default.fileExists(atPath: destination.path) {
+                _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
+            } else {
+                try FileManager.default.moveItem(at: temporary, to: destination)
+            }
+            return written
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
     }
 
     /// Одна страница A4 из фото (для добавления в готовый PDF).
@@ -1481,6 +1531,7 @@ struct ScanFlow: View {
     @State private var showCapturePhotos = false
     @State private var failed = false
     @State private var confirmExit = false
+    @State private var confirmIDPair = false
     @State private var deleteEntireDraftConfirmation = false
     @State private var busy = false
     @State private var status = AppLanguage.text("working")
@@ -1548,7 +1599,7 @@ struct ScanFlow: View {
                        count: editingDraft.flatMap { pages.firstIndex(of: $0) }.map { $0 + 1 } ?? pages.count + 1,
                        retake: { current = nil; camera.start() },
                        next: { Task { if await keep() { camera.start() } } },
-                       save: { Task { if await keep() { await savePDF() } } },
+                       save: { Task { if await keep() { await requestPDFSave() } } },
                        close: { confirmExit = true },
                        deletePage: { draftDeleteConfirmation = true },
                        reviewStrip: AnyView(reviewPagesStrip),
@@ -1601,6 +1652,11 @@ struct ScanFlow: View {
             Button(AppLanguage.text("cancel"), role: .cancel) {}
             Button(AppLanguage.text("yes"), role: .destructive) { deleteDraftPage() }
         }
+        .alert(AppLanguage.text("id.pair.title"), isPresented: $confirmIDPair) {
+            Button(AppLanguage.text("id.pair.one")) { Task { await savePDF(pairedID: true) } }
+            Button(AppLanguage.text("id.pair.separate")) { Task { await savePDF() } }
+            Button(AppLanguage.text("cancel"), role: .cancel) {}
+        } message: { Text(AppLanguage.text("id.pair.note")) }
         .alert(AppLanguage.text("exit.unsaved"), isPresented: $confirmExit) {
             Button(AppLanguage.text("leave.draft")) {
                 Task { @MainActor in if await keep() { dismiss() } }
@@ -2074,7 +2130,16 @@ struct ScanFlow: View {
     }
 
     @MainActor
-    func savePDF() async {
+    private func requestPDFSave() async {
+        if captureMode == .idCard && pages.count == 2 {
+            confirmIDPair = true
+        } else {
+            await savePDF()
+        }
+    }
+
+    @MainActor
+    func savePDF(pairedID: Bool = false) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
@@ -2094,7 +2159,10 @@ struct ScanFlow: View {
         }
         let searchable = PDFFileBuilder.searchableOnSave
         let count = await runInBackground {
-            (try? PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable, progress: report)) ?? 0
+            if pairedID {
+                return (try? PDFFileBuilder.writeIDPair(imageURLs: sources, to: destination, searchable: searchable)) ?? 0
+            }
+            return (try? PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable, progress: report)) ?? 0
         }
         guard count == sources.count, count > 0 else {
             try? FileManager.default.removeItem(at: destination)

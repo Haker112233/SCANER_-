@@ -103,6 +103,10 @@ enum AppLanguage {
         "name.placeholder": ["Название", "Name", "Nombre", "Nom", "Name", "Nome", "Nome", "名称", "名前", "الاسم"],
         "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
         "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
+        "adjust.image": ["Настроить", "Adjust", "Ajustar", "Ajuster", "Anpassen", "Regola", "Ajustar", "调整", "調整", "ضبط"],
+        "adjust.brightness": ["Яркость", "Brightness", "Brillo", "Luminosité", "Helligkeit", "Luminosità", "Brilho", "亮度", "明るさ", "السطوع"],
+        "adjust.contrast": ["Контраст", "Contrast", "Contraste", "Contraste", "Kontrast", "Contrasto", "Contraste", "对比度", "コントラスト", "التباين"],
+        "adjust.reset": ["Сбросить", "Reset", "Restablecer", "Réinitialiser", "Zurücksetzen", "Ripristina", "Redefinir", "重置", "リセット", "إعادة ضبط"],
         "original": ["Оригинал", "Original", "Original", "Original", "Original", "Originale", "Original", "原图", "オリジナル", "الأصل"],
         "page": ["Страница", "Page", "Página", "Page", "Seite", "Pagina", "Página", "页", "ページ", "صفحة"],
         "page.count": ["Страница %d", "Page %d", "Página %d", "Page %d", "Seite %d", "Pagina %d", "Página %d", "第 %d 页", "%dページ", "صفحة %d"],
@@ -634,6 +638,8 @@ struct Page {
     var curved = UserDefaults.standard.bool(forKey: "book")
     var rectangularCrop = false
     var sharpen = true
+    var brightness: Double = 0
+    var contrast: Double = 1
     var highQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
     var bends = [CGPoint](repeating: .zero, count: 4)
@@ -897,6 +903,13 @@ struct Page {
             threshold.inputImage = out
             threshold.threshold = 0.55
             out = threshold.outputImage?.cropped(to: out.extent) ?? out
+        }
+        if brightness != 0 || contrast != 1 {
+            let adjustment = CIFilter.colorControls()
+            adjustment.inputImage = out
+            adjustment.brightness = Float(brightness)
+            adjustment.contrast = Float(contrast)
+            out = adjustment.outputImage?.cropped(to: out.extent) ?? out
         }
         let sides: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
         out = out.oriented(sides[turns % 4])
@@ -1891,6 +1904,7 @@ struct Editor: View {
     var pagePosition: Int? = nil
     var totalPages: Int? = nil
     @State private var cropping = true
+    @State private var adjusting = false
     @State private var result: UIImage?
     @State private var version = 0
     @State private var previewTask: Task<Void, Never>?
@@ -1968,13 +1982,22 @@ struct Editor: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
-                .onAppear { if !page.rectangularCrop { page.curved = true } }
+
+            }
+            if adjusting && !cropping {
+                adjustmentPanel
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     if !existing { tool(AppLanguage.text("retake"), "camera", retake) }
                     tool(cropping ? AppLanguage.text("done") : AppLanguage.text("crop.page"), cropping ? "checkmark" : "crop") {
                         cropping.toggle()
+                        adjusting = false
+                        refresh()
+                    }
+                    tool(AppLanguage.text("adjust.image"), "slider.horizontal.3") {
+                        cropping = false
+                        adjusting.toggle()
                         refresh()
                     }
                     tool(AppLanguage.text("rotate"), "rotate.right") {
@@ -2017,6 +2040,54 @@ struct Editor: View {
             dragStart = nil
             if !cropping { refresh() }
         }
+    }
+
+    private var adjustmentPanel: some View {
+        VStack(spacing: 8) {
+            HStack {
+                ForEach(ScanFilter.allCases, id: \.self) { option in
+                    Button {
+                        page.filter = option
+                        if !existing { UserDefaults.standard.set(option.rawValue, forKey: "filter") }
+                        refresh()
+                    } label: {
+                        Text(option.title)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .padding(7)
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(page.filter == option ? Color.black : Color.primary)
+                            .background(page.filter == option ? Color.mint : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack {
+                Text(AppLanguage.text("adjust.brightness")).font(.caption)
+                Slider(value: $page.brightness, in: -0.25...0.25, step: 0.01, onEditingChanged: { active in
+                    if !active { refresh() }
+                })
+                Text(String(format: "%+.0f", page.brightness * 100)).font(.caption.monospacedDigit())
+                    .frame(width: 36)
+            }
+            HStack {
+                Text(AppLanguage.text("adjust.contrast")).font(.caption)
+                Slider(value: $page.contrast, in: 0.7...1.5, step: 0.02, onEditingChanged: { active in
+                    if !active { refresh() }
+                })
+                Text(String(format: "%.0f%%", page.contrast * 100)).font(.caption.monospacedDigit())
+                    .frame(width: 42)
+            }
+            Button(AppLanguage.text("adjust.reset")) {
+                page.brightness = 0
+                page.contrast = 1
+                refresh()
+            }
+            .font(.caption)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 
     var handles: some View {
@@ -4407,11 +4478,15 @@ private struct DraftPageEdit: Codable, Equatable {
     let filter: Int
     let rectangularCrop: Bool?
     let highQuality: Bool?
+    let brightness: Double?
+    let contrast: Double?
     init(_ page: Page) {
         quad = page.quad; turns = page.turns; zoom = Double(page.zoom)
         curved = page.curved; sharpen = page.sharpen; bends = page.bends; filter = page.filter.rawValue
         rectangularCrop = page.rectangularCrop
         highQuality = page.highQuality
+        brightness = page.brightness
+        contrast = page.contrast
     }
     func apply(to image: UIImage) -> Page? {
         guard quad.count == 4, bends.count == 4, zoom.isFinite,
@@ -4422,6 +4497,9 @@ private struct DraftPageEdit: Codable, Equatable {
         page.curved = curved; page.sharpen = sharpen; page.bends = bends; page.filter = filter
         page.rectangularCrop = rectangularCrop ?? false
         page.highQuality = highQuality ?? false
+        let b = brightness ?? 0, k = contrast ?? 1
+        page.brightness = b.isFinite ? min(0.25, max(-0.25, b)) : 0
+        page.contrast = k.isFinite ? min(1.5, max(0.7, k)) : 1
         return page
     }
 }

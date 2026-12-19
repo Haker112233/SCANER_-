@@ -176,6 +176,12 @@ enum AppLanguage {
         "add.fail.n": ["Не удалось добавить фото: %d", "Photos not added: %d", "Fotos no añadidas: %d", "Photos non ajoutées : %d", "Nicht hinzugefügt: %d", "Foto non aggiunte: %d", "Fotos não adicionadas: %d", "未添加照片数：%d", "追加できない写真：%d", "صور لم تُضف: %d"],
         "ocr.partial": ["⚠️ Не распознано страниц: %d", "⚠️ Pages not recognized: %d", "⚠️ Páginas sin reconocer: %d", "⚠️ Pages non reconnues : %d", "⚠️ Nicht erkannt: %d", "⚠️ Pagine non riconosciute: %d", "⚠️ Páginas não reconhecidas: %d", "⚠️ 未识别页数：%d", "⚠️ 認識できないページ：%d", "⚠️ صفحات لم تُقرأ: %d"],
         "ocr.fail": ["Не получилось распознать текст.", "Text recognition failed.", "No se pudo reconocer el texto.", "Échec de la reconnaissance.", "Texterkennung fehlgeschlagen.", "Riconoscimento non riuscito.", "Falha no reconhecimento.", "文字识别失败。", "文字を認識できません。", "تعذّر التعرّف على النص."],
+        "folder.all": ["Все папки", "All folders", "Todas las carpetas", "Tous les dossiers", "Alle Ordner", "Tutte le cartelle", "Todas as pastas", "所有文件夹", "すべてのフォルダ", "كل المجلدات"],
+        "folder.none": ["Без папки", "No folder", "Sin carpeta", "Sans dossier", "Ohne Ordner", "Nessuna cartella", "Sem pasta", "无文件夹", "フォルダなし", "بلا مجلد"],
+        "folder.new": ["Создать папку", "New folder", "Nueva carpeta", "Nouveau dossier", "Neuer Ordner", "Nuova cartella", "Nova pasta", "新建文件夹", "新規フォルダ", "مجلد جديد"],
+        "folder.move": ["Переместить в папку", "Move to folder", "Mover a carpeta", "Déplacer vers un dossier", "In Ordner verschieben", "Sposta nella cartella", "Mover para pasta", "移至文件夹", "フォルダに移動", "نقل إلى مجلد"],
+        "folder.remove": ["Удалить папку", "Remove folder", "Eliminar carpeta", "Supprimer le dossier", "Ordner löschen", "Elimina cartella", "Excluir pasta", "删除文件夹", "フォルダを削除", "حذف المجلد"],
+        "folder.remove.note": ["Документы останутся в библиотеке без папки.", "Documents will remain in the library without a folder.", "Los documentos permanecerán en la biblioteca.", "Les documents restent dans la bibliothèque.", "Dokumente bleiben in der Bibliothek.", "I documenti restano nella raccolta.", "Os documentos permanecem na biblioteca.", "文档将保留在资料库中。", "書類はライブラリに残ります。", "تبقى المستندات في المكتبة."],
         "library.auto.name": ["Автоназвание по тексту PDF", "Name scans from PDF text", "Nombrar escaneos por texto", "Nommer les scans selon le texte", "Scans nach PDF-Text benennen", "Nomina scansioni dal testo", "Nomear digitalizações pelo texto", "根据 PDF 文本命名", "PDFテキストで自動命名", "تسمية المسح حسب النص"],
         "library.auto.name.note": ["Использует первую подходящую строку распознанного текста в имени файла. Может включать личные данные.", "Uses the first suitable recognized line in the filename. May include personal data.", "Usa una línea reconocida en el nombre; puede incluir datos personales.", "Utilise une ligne reconnue dans le nom ; peut contenir des données personnelles.", "Nutzt eine erkannte Textzeile; kann persönliche Daten enthalten.", "Usa una riga riconosciuta; può includere dati personali.", "Usa uma linha reconhecida; pode incluir dados pessoais.", "使用识别出的文本行命名，可能包含个人信息。", "認識した行をファイル名に使用します。個人情報を含む場合があります。", "يستخدم سطراً من النص وقد يتضمن بيانات شخصية."],
         "pdf.protect": ["Защитить PDF паролем", "Password-protect PDF", "Proteger PDF con contraseña", "Protéger le PDF par mot de passe", "PDF mit Passwort schützen", "Proteggi PDF con password", "Proteger PDF com senha", "PDF 密码保护", "PDFをパスワード保護", "حماية PDF بكلمة مرور"],
@@ -2433,9 +2439,48 @@ struct Editor: View {
     }
 }
 
+// Logical folders preserve existing PDF URLs and never delete document files.
+struct LibraryFolders: Codable {
+    var names: [String] = []
+    var membership: [String: String] = [:]
+    static let key = "libraryFoldersV1"
+
+    init() {}
+    init(encoded: String) {
+        self = (try? JSONDecoder().decode(Self.self, from: Data(encoded.utf8))) ?? Self()
+    }
+    var encoded: String {
+        guard let data = try? JSONEncoder().encode(self) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    mutating func remove(_ name: String) {
+        names.removeAll { $0 == name }
+        membership = membership.filter { $0.value != name }
+    }
+    static func fileRenamed(_ from: URL, _ to: URL) {
+        var state = Self(encoded: UserDefaults.standard.string(forKey: key) ?? "{}")
+        if let folder = state.membership.removeValue(forKey: from.lastPathComponent) {
+            state.membership[to.lastPathComponent] = folder
+            UserDefaults.standard.set(state.encoded, forKey: key)
+        }
+    }
+    static func fileDeleted(_ url: URL) {
+        var state = Self(encoded: UserDefaults.standard.string(forKey: key) ?? "{}")
+        if state.membership.removeValue(forKey: url.lastPathComponent) != nil {
+            UserDefaults.standard.set(state.encoded, forKey: key)
+        }
+    }
+}
+
 struct HomeView: View {
     @State private var files: [URL] = []
     @State private var libraryTab = 0
+    @AppStorage(LibraryFolders.key) private var folderData = "{}"
+    @State private var folderFilter: String?
+    @State private var unfiledOnly = false
+    @State private var newFolder = ""
+    @State private var creatingFolder = false
+    @State private var removingFolder = false
     @AppStorage("libraryFavorites") private var favoriteData = "[]"
     @AppStorage("appLanguage") private var appLanguage = "ru"
     @State private var scanning = false
@@ -2509,9 +2554,56 @@ struct HomeView: View {
         storeFavorites(values)
     }
 
+    private var folders: LibraryFolders { LibraryFolders(encoded: folderData) }
+    private var folderTitle: String {
+        if unfiledOnly { return AppLanguage.text("folder.none") }
+        return folderFilter ?? AppLanguage.text("folder.all")
+    }
+
+    private func selectFolder(_ folder: String?, unfiled: Bool = false) {
+        folderFilter = folder
+        unfiledOnly = unfiled
+        selected = []
+        sweepAnchor = nil
+        sweepBase = []
+    }
+
+    private func createFolder() {
+        let clean = String(newFolder.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard !clean.isEmpty else { return }
+        var state = folders
+        if let existing = state.names.first(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
+            selectFolder(existing)
+            return
+        }
+        state.names.append(clean)
+        state.names.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        folderData = state.encoded
+        selectFolder(clean)
+    }
+
+    private func moveToFolder(_ url: URL, _ folder: String?) {
+        var state = folders
+        if let folder, state.names.contains(folder) { state.membership[url.lastPathComponent] = folder }
+        else { state.membership.removeValue(forKey: url.lastPathComponent) }
+        folderData = state.encoded
+    }
+
+    private func removeSelectedFolder() {
+        guard let folderFilter else { return }
+        var state = folders
+        state.remove(folderFilter)
+        folderData = state.encoded
+        selectFolder(nil)
+    }
+
     var shown: [URL] {
+        let membership = folders.membership
         let matching = files.filter {
-            query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
+            let folder = membership[$0.lastPathComponent]
+            if unfiledOnly && folder != nil { return false }
+            if let folderFilter, folder != folderFilter { return false }
+            return query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
                 || (texts[$0]?.localizedCaseInsensitiveContains(query) ?? false)
         }
         switch libraryTab {
@@ -2535,10 +2627,41 @@ struct HomeView: View {
             }
             .pickerStyle(.segmented)
             .onChange(of: libraryTab) { _, _ in selected = [] }
+            folderBar
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .background(.bar)
+    }
+
+    private var folderBar: some View {
+        HStack {
+            Menu {
+                Button(AppLanguage.text("folder.all")) { selectFolder(nil) }
+                Button(AppLanguage.text("folder.none")) { selectFolder(nil, unfiled: true) }
+                ForEach(folders.names, id: \.self) { name in
+                    Button(name) { selectFolder(name) }
+                }
+                if folderFilter != nil {
+                    Button(role: .destructive) { removingFolder = true } label: {
+                        Label(AppLanguage.text("folder.remove"), systemImage: "folder.badge.minus")
+                    }
+                }
+            } label: {
+                Label(folderTitle, systemImage: "folder")
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                newFolder = ""
+                creatingFolder = true
+            } label: {
+                Image(systemName: "folder.badge.plus")
+            }
+            .accessibilityLabel(AppLanguage.text("folder.new"))
+        }
+        .font(.subheadline)
+        .disabled(selecting || working || merging)
     }
 
     /// Читает текст документов, пока открыт поиск. Результат кэшируется на диске.
@@ -2603,7 +2726,10 @@ struct HomeView: View {
                    presenting: deleting) { url in
                 Button(AppLanguage.text("cancel"), role: .cancel) { deleting = nil }
                 Button(AppLanguage.text("yes"), role: .destructive) {
-                    do { try FileManager.default.removeItem(at: url) }
+                    do {
+                        try FileManager.default.removeItem(at: url)
+                        LibraryFolders.fileDeleted(url)
+                    }
                     catch { fileError = AppLanguage.text("delete.error") }
                     reload()
                 }
@@ -2644,6 +2770,15 @@ struct HomeView: View {
         homeStage6
             .onAppear(perform: reload)
             .onChange(of: opened) { _, value in openedChanged(value) }
+            .alert(AppLanguage.text("folder.new"), isPresented: $creatingFolder) {
+                TextField(AppLanguage.text("name.placeholder"), text: $newFolder)
+                Button(AppLanguage.text("save"), action: createFolder)
+                Button(AppLanguage.text("cancel"), role: .cancel) {}
+            }
+            .alert(AppLanguage.text("folder.remove"), isPresented: $removingFolder) {
+                Button(AppLanguage.text("delete"), role: .destructive, action: removeSelectedFolder)
+                Button(AppLanguage.text("cancel"), role: .cancel) {}
+            } message: { Text(AppLanguage.text("folder.remove.note")) }
     }
 
     private func openedChanged(_ value: URL?) {
@@ -2857,7 +2992,10 @@ struct HomeView: View {
     func deleteSelected() {
         var failures = 0
         for url in selected {
-            do { try FileManager.default.removeItem(at: url) }
+            do {
+                try FileManager.default.removeItem(at: url)
+                LibraryFolders.fileDeleted(url)
+            }
             catch { failures += 1 }
         }
         selected = []
@@ -2916,6 +3054,9 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(url.deletingPathExtension().lastPathComponent).font(.headline).lineLimit(2)
                 Text(fileDate(url, .contentModificationDateKey), style: .date).font(.caption).foregroundStyle(.secondary)
+                if let folder = folders.membership[url.lastPathComponent] {
+                    Label(folder, systemImage: "folder").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             if favorites.contains(url.lastPathComponent) {
                 Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
@@ -2923,6 +3064,12 @@ struct HomeView: View {
             Spacer()
             Menu {
                 Button { opened = url } label: { Label(AppLanguage.text("open"), systemImage: "doc.text") }
+                Menu {
+                    Button(AppLanguage.text("folder.none")) { moveToFolder(url, nil) }
+                    ForEach(folders.names, id: \.self) { folder in
+                        Button(folder) { moveToFolder(url, folder) }
+                    }
+                } label: { Label(AppLanguage.text("folder.move"), systemImage: "folder") }
                 Button { toggleFavorite(url) } label: {
                     Label(AppLanguage.text("library.favorites"), systemImage: favorites.contains(url.lastPathComponent) ? "star.slash" : "star")
                 }
@@ -2962,6 +3109,7 @@ struct HomeView: View {
         do {
             let destination = docs.appendingPathComponent(clean + ".pdf")
             try FileManager.default.moveItem(at: url, to: destination)
+            LibraryFolders.fileRenamed(url, destination)
             var values = favorites
             if values.remove(url.lastPathComponent) != nil {
                 values.insert(destination.lastPathComponent)
@@ -3453,6 +3601,7 @@ struct DocumentView: View {
         }
         do {
             try FileManager.default.moveItem(at: activeURL, to: destination)
+            LibraryFolders.fileRenamed(activeURL, destination)
             activeURL = destination
             if let updatedDocument = PDFDocument(url: destination) {
                 holder.view.document = updatedDocument

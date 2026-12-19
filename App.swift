@@ -103,6 +103,9 @@ enum AppLanguage {
         "name.placeholder": ["Название", "Name", "Nombre", "Nom", "Name", "Nome", "Nome", "名称", "名前", "الاسم"],
         "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
         "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
+        "clean.page": ["Очистка", "Cleanup", "Limpiar", "Nettoyer", "Bereinigen", "Pulisci", "Limpar", "清理", "クリーンアップ", "تنظيف"],
+        "clean.brush": ["Кисть", "Brush", "Pincel", "Pinceau", "Pinsel", "Pennello", "Pincel", "画笔", "ブラシ", "فرشاة"],
+        "clean.undo": ["Отменить", "Undo", "Deshacer", "Annuler", "Rückgängig", "Annulla", "Desfazer", "撤销", "元に戻す", "تراجع"],
         "adjust.image": ["Настроить", "Adjust", "Ajustar", "Ajuster", "Anpassen", "Regola", "Ajustar", "调整", "調整", "ضبط"],
         "adjust.brightness": ["Яркость", "Brightness", "Brillo", "Luminosité", "Helligkeit", "Luminosità", "Brilho", "亮度", "明るさ", "السطوع"],
         "adjust.contrast": ["Контраст", "Contrast", "Contraste", "Contraste", "Kontrast", "Contrasto", "Contraste", "对比度", "コントラスト", "التباين"],
@@ -638,6 +641,11 @@ enum ScanFilter: Int, CaseIterable {
     }
 }
 
+struct CleanupStroke: Codable, Equatable {
+    let points: [CGPoint]
+    let width: Double
+}
+
 struct Page {
     var image: UIImage
     var quad: [CGPoint]
@@ -648,6 +656,7 @@ struct Page {
     var sharpen = true
     var brightness: Double = 0
     var contrast: Double = 1
+    var cleanupStrokes: [CleanupStroke] = []
     var highQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
     var bends = [CGPoint](repeating: .zero, count: 4)
@@ -844,8 +853,41 @@ struct Page {
         }
     }
 
+    private func cleanedSource() -> UIImage {
+        guard !cleanupStrokes.isEmpty else { return image }
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            image.draw(in: CGRect(origin: .zero, size: size))
+            let context = renderer.cgContext
+            context.setStrokeColor(UIColor.white.cgColor)
+            context.setFillColor(UIColor.white.cgColor)
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            for stroke in cleanupStrokes {
+                guard let first = stroke.points.first else { continue }
+                let width = CGFloat(stroke.width) * min(size.width, size.height)
+                let origin = CGPoint(x: first.x * size.width, y: first.y * size.height)
+                if stroke.points.count == 1 {
+                    context.fillEllipse(in: CGRect(x: origin.x - width / 2, y: origin.y - width / 2, width: width, height: width))
+                } else {
+                    context.setLineWidth(width)
+                    context.beginPath()
+                    context.move(to: origin)
+                    for point in stroke.points.dropFirst() {
+                        context.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                    }
+                    context.strokePath()
+                }
+            }
+        }
+    }
+
     func render() -> UIImage {
-        guard let cg = image.cgImage else { return image }
+        guard let cg = cleanedSource().cgImage else { return image }
         let input = CIImage(cgImage: cg)
         let w = input.extent.width, h = input.extent.height
         let p = quad.map { CGPoint(x: $0.x * w, y: (1 - $0.y) * h) }
@@ -1929,6 +1971,9 @@ struct Editor: View {
     var totalPages: Int? = nil
     @State private var cropping = true
     @State private var adjusting = false
+    @State private var cleaning = false
+    @State private var brushWidth = 0.025
+    @State private var brushPoints: [CGPoint] = []
     @State private var result: UIImage?
     @State private var version = 0
     @State private var previewTask: Task<Void, Never>?
@@ -1972,6 +2017,7 @@ struct Editor: View {
                             page.filter = option
                             if !existing { UserDefaults.standard.set(option.rawValue, forKey: "filter") }
                             cropping = false
+                            cleaning = false
                             refresh()
                         }
                     }
@@ -1979,7 +2025,13 @@ struct Editor: View {
             }
             .padding()
             Spacer()
-            if cropping {
+            if cleaning {
+                Image(uiImage: page.image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .overlay { cleanupOverlay }
+                    .padding(20)
+            } else if cropping {
                 Image(uiImage: page.image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -2008,28 +2060,40 @@ struct Editor: View {
                 .padding(.horizontal)
 
             }
-            if adjusting && !cropping {
+            if cleaning { cleanupPanel }
+            if adjusting && !cropping && !cleaning {
                 adjustmentPanel
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     if !existing { tool(AppLanguage.text("retake"), "camera", retake) }
                     tool(cropping ? AppLanguage.text("done") : AppLanguage.text("crop.page"), cropping ? "checkmark" : "crop") {
+                        cleaning = false
                         cropping.toggle()
                         adjusting = false
                         refresh()
                     }
                     tool(AppLanguage.text("adjust.image"), "slider.horizontal.3") {
+                        cleaning = false
                         cropping = false
                         adjusting.toggle()
                         refresh()
                     }
+                    tool(AppLanguage.text("clean.page"), "eraser") {
+                        cleaning.toggle()
+                        cropping = false
+                        adjusting = false
+                        brushPoints = []
+                        if !cleaning { refresh() }
+                    }
                     tool(AppLanguage.text("rotate"), "rotate.right") {
+                        cleaning = false
                         page.turns += 1
                         cropping = false
                         refresh()
                     }
                     tool(AppLanguage.text("rotate.left"), "rotate.left") {
+                        cleaning = false
                         page.turns = (page.turns + 3) % 4
                         cropping = false
                         refresh()
@@ -2062,7 +2126,73 @@ struct Editor: View {
             version += 1
             result = nil
             dragStart = nil
+            brushPoints = []
+            cleaning = false
             if !cropping { refresh() }
+        }
+    }
+
+    private var cleanupPanel: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(AppLanguage.text("clean.brush")).font(.caption)
+                Slider(value: $brushWidth, in: 0.006...0.10)
+            }
+            HStack {
+                Button(AppLanguage.text("clean.undo")) {
+                    if !page.cleanupStrokes.isEmpty { page.cleanupStrokes.removeLast() }
+                }
+                .disabled(page.cleanupStrokes.isEmpty)
+                Spacer()
+                Button(AppLanguage.text("adjust.reset")) { page.cleanupStrokes.removeAll() }
+                    .disabled(page.cleanupStrokes.isEmpty)
+                Spacer()
+                Button(AppLanguage.text("done")) {
+                    cleaning = false
+                    refresh()
+                }
+            }.font(.subheadline)
+        }.padding(.horizontal, 18)
+    }
+
+    private var cleanupOverlay: some View {
+        GeometryReader { geo in
+            Canvas { context, size in
+                var strokes = page.cleanupStrokes
+                if !brushPoints.isEmpty { strokes.append(CleanupStroke(points: brushPoints, width: brushWidth)) }
+                for stroke in strokes {
+                    guard let first = stroke.points.first else { continue }
+                    let width = CGFloat(stroke.width) * min(size.width, size.height)
+                    let origin = CGPoint(x: first.x * size.width, y: first.y * size.height)
+                    var path = Path()
+                    if stroke.points.count == 1 {
+                        path.addEllipse(in: CGRect(x: origin.x - width / 2, y: origin.y - width / 2, width: width, height: width))
+                        context.fill(path, with: .color(.white))
+                    } else {
+                        path.move(to: origin)
+                        for point in stroke.points.dropFirst() {
+                            path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                        }
+                        context.stroke(path, with: .color(.white), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .clipped()
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard brushPoints.count < 3000 else { return }
+                    let point = CGPoint(x: min(1, max(0, value.location.x / max(1, geo.size.width))),
+                                        y: min(1, max(0, value.location.y / max(1, geo.size.height))))
+                    if let last = brushPoints.last, hypot(last.x - point.x, last.y - point.y) < 0.001 { return }
+                    brushPoints.append(point)
+                }
+                .onEnded { _ in
+                    if !brushPoints.isEmpty {
+                        page.cleanupStrokes.append(CleanupStroke(points: brushPoints, width: brushWidth))
+                    }
+                    brushPoints = []
+                })
         }
     }
 
@@ -4545,6 +4675,7 @@ private struct DraftPageEdit: Codable, Equatable {
     let highQuality: Bool?
     let brightness: Double?
     let contrast: Double?
+    let cleanupStrokes: [CleanupStroke]?
     init(_ page: Page) {
         quad = page.quad; turns = page.turns; zoom = Double(page.zoom)
         curved = page.curved; sharpen = page.sharpen; bends = page.bends; filter = page.filter.rawValue
@@ -4552,6 +4683,7 @@ private struct DraftPageEdit: Codable, Equatable {
         highQuality = page.highQuality
         brightness = page.brightness
         contrast = page.contrast
+        cleanupStrokes = page.cleanupStrokes
     }
     func apply(to image: UIImage) -> Page? {
         guard quad.count == 4, bends.count == 4, zoom.isFinite,
@@ -4565,6 +4697,10 @@ private struct DraftPageEdit: Codable, Equatable {
         let b = brightness ?? 0, k = contrast ?? 1
         page.brightness = b.isFinite ? min(0.25, max(-0.25, b)) : 0
         page.contrast = k.isFinite ? min(1.5, max(0.7, k)) : 1
+        page.cleanupStrokes = (cleanupStrokes ?? []).filter { stroke in
+            stroke.width.isFinite && (0.006...0.10).contains(stroke.width) &&
+            stroke.points.allSatisfy { $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y) }
+        }
         return page
     }
 }

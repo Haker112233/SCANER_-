@@ -862,6 +862,8 @@ struct Page {
 
 final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     @Published var quad: [CGPoint]?
+    @Published private(set) var frameAspect: CGFloat = 3.0 / 4.0
+    private var lastFrameAspect: CGFloat = 3.0 / 4.0
     @Published var denied = false
     @Published var auto = true {
         didSet {
@@ -1014,6 +1016,15 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard !busy, !awaitingNextPage, !automaticCapturePaused, session.isRunning,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        if width > 0, height > 0 {
+            let aspect = CGFloat(width) / CGFloat(height)
+            if abs(aspect - lastFrameAspect) > 0.001 {
+                lastFrameAspect = aspect
+                resetTracking()
+                DispatchQueue.main.async { self.frameAspect = aspect }
+            }
+        }
         let now = ProcessInfo.processInfo.systemUptime
         guard now - lastDetectionAt >= 0.10 else { return }
         if lastDetectionAt > 0, now - lastDetectionAt > 0.45 { resetTracking() }
@@ -1124,6 +1135,19 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
 final class PreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+
+    func alignPortrait() {
+        guard let preview = layer as? AVCaptureVideoPreviewLayer,
+              let connection = preview.connection,
+              connection.isVideoRotationAngleSupported(90),
+              connection.videoRotationAngle != 90 else { return }
+        connection.videoRotationAngle = 90
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        alignPortrait()
+    }
 }
 
 struct Preview: UIViewRepresentable {
@@ -1134,9 +1158,12 @@ struct Preview: UIViewRepresentable {
             layer.session = session
             layer.videoGravity = .resizeAspect
         }
+        v.alignPortrait()
         return v
     }
-    func updateUIView(_ v: PreviewView, context: Context) {}
+    func updateUIView(_ v: PreviewView, context: Context) {
+        v.alignPortrait()
+    }
 }
 
 struct Quad: Shape {
@@ -1332,7 +1359,7 @@ struct ScanFlow: View {
             .padding()
             Spacer()
             Preview(session: camera.session)
-                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .aspectRatio(camera.frameAspect, contentMode: .fit)
                 .overlay { Image(systemName: "plus").foregroundStyle(.white.opacity(0.7)) }
                 .overlay {
                     GeometryReader { geo in

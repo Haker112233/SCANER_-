@@ -1153,6 +1153,59 @@ struct Page {
     }
 }
 
+// UI factors are relative to the wide camera. AVFoundation factors are
+// relative to the widest constituent of a virtual back camera.
+struct LensScale: Equatable {
+    let wide: CGFloat
+    let minimum: CGFloat
+    let maximum: CGFloat
+    let mainMM: Int
+    let stops: [CGFloat]
+
+    init(wide: CGFloat, lower: CGFloat, upper: CGFloat, mainMM: Int, switches: [CGFloat]) {
+        let base = max(1, wide)
+        self.wide = base
+        minimum = lower / base
+        maximum = upper / base
+        self.mainMM = mainMM
+        var values: [CGFloat] = [1,2,3]
+        if lower < base { values.append(lower/base) }
+        values += switches.map { $0/base }
+        var unique: [CGFloat] = []
+        for v in values.sorted() where v >= lower/base && v <= upper/base {
+            if !unique.contains(where: { abs($0-v)<0.035 }) { unique.append(v) }
+        }
+        stops = unique
+    }
+    var focalLengths: [Int] {
+        [24,28,35].filter { mm in
+            let factor = CGFloat(mm)/CGFloat(mainMM)
+            return mm != mainMM && factor >= minimum && factor <= maximum
+        }
+    }
+    func hardware(_ displayed: CGFloat) -> CGFloat {
+        min(maximum, max(minimum, displayed))*wide
+    }
+    static let preview = LensScale(wide: 1, lower: 1, upper: 3, mainMM: 24, switches: [])
+
+    static func read(_ device: AVCaptureDevice) -> LensScale {
+        let switches = device.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) }
+        let ultra = device.constituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
+        let wide = ultra ? (switches.first ?? 2) : 1
+        let primary = device.constituentDevices.first { $0.deviceType == .builtInWideAngleCamera } ?? device
+        let degrees = Double(primary.activeFormat.videoFieldOfView)
+        // Estimate the full-frame equivalent from the horizontal field of view and aspect ratio.
+        let dim = CMVideoFormatDescriptionGetDimensions(primary.activeFormat.formatDescription)
+        let ratio = Double(dim.height)/Double(max(dim.width,1))
+        let filmWidth = hypot(36.0,24.0)/sqrt(1 + ratio*ratio)
+        let guess = degrees > 20 && degrees < 120 ? filmWidth/(2*tan(degrees * .pi / 360)) : 24
+        let nominal = (23...25).contains(guess) ? 24 : Int(min(35,max(20,guess.rounded())))
+        return LensScale(wide: wide, lower: device.minAvailableVideoZoomFactor,
+                         upper: min(device.maxAvailableVideoZoomFactor,device.activeFormat.videoMaxZoomFactor),
+                         mainMM: nominal, switches: switches)
+    }
+}
+
 final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     @Published private(set) var guide: CaptureGuide?
     @Published private(set) var frameAspect: CGFloat = 3.0 / 4.0
@@ -1171,7 +1224,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     @Published var flash = UserDefaults.standard.integer(forKey: "flash") {
         didSet { UserDefaults.standard.set(flash, forKey: "flash") }
     }
-    @Published var zoom: CGFloat = 1
+    @Published private(set) var zoom: CGFloat = 1
+    @Published private(set) var lens = LensScale.preview
+    private var scale = LensScale.preview
     var onPhoto: ((UIImage, Bool) -> Void)?
     let session = AVCaptureSession()
     private let photo = AVCapturePhotoOutput()
@@ -1207,6 +1262,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var readyAt = Date()
 
     func start(requireNewPage: Bool = false) {
+        #if targetEnvironment(simulator)
+        return
+        #endif
         queue.async {
             self.lifecycle &+= 1
             let generation = self.lifecycle
@@ -1249,8 +1307,14 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
 
     private func configure() {
         if configured { return }
-        guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-              let input = try? AVCaptureDeviceInput(device: device) else { return }
+        let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera, .builtInWideAngleCamera]
+        let discovery = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .back)
+        let inputs = discovery.devices.compactMap { try? AVCaptureDeviceInput(device: $0) }
+        guard let input = inputs.first(where: { session.canAddInput($0) }) else {
+            DispatchQueue.main.async { self.denied = true }
+            return
+        }
+        let device = input.device
         session.beginConfiguration()
         session.sessionPreset = .photo
         guard session.canAddInput(input) else { session.commitConfiguration(); return }
@@ -1262,11 +1326,6 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         }
         session.addOutput(photo)
         photo.maxPhotoQualityPrioritization = .quality
-        if (try? device.lockForConfiguration()) != nil {
-            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
-            device.videoZoomFactor = 1
-            device.unlockForConfiguration()
-        }
         video.alwaysDiscardsLateVideoFrames = true
         video.setSampleBufferDelegate(self, queue: queue)
         if session.canAddOutput(video) { session.addOutput(video) }
@@ -1278,18 +1337,34 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         if let largest = sizes.max(by: { Int($0.width) * Int($0.height) < Int($1.width) * Int($1.height) }) {
             photo.maxPhotoDimensions = largest
         }
+        scale = LensScale.read(device)
+        if (try? device.lockForConfiguration()) != nil {
+            if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+            device.videoZoomFactor = scale.hardware(1)
+            device.unlockForConfiguration()
+        }
+        let readout = scale, applied = device.videoZoomFactor / scale.wide
+        DispatchQueue.main.async { self.lens = readout; self.zoom = applied }
         configured = true
     }
 
     func setZoom(_ value: CGFloat) {
-        zoom = value
+        #if targetEnvironment(simulator)
+        zoom = lens.hardware(value) / lens.wide
+        #else
         queue.async {
-            guard let device = (self.session.inputs.first as? AVCaptureDeviceInput)?.device,
+            guard !self.busy, !self.awaitingNextPage,
+                  let device = (self.session.inputs.first as? AVCaptureDeviceInput)?.device,
                   (try? device.lockForConfiguration()) != nil else { return }
-            device.videoZoomFactor = min(value, device.activeFormat.videoMaxZoomFactor)
+            let target = self.scale.hardware(value)
+            device.videoZoomFactor = min(device.maxAvailableVideoZoomFactor, max(device.minAvailableVideoZoomFactor,target))
+            let applied = device.videoZoomFactor / self.scale.wide
             device.unlockForConfiguration()
             self.resetTracking()
+            self.readyAt = Date().addingTimeInterval(0.55)
+            DispatchQueue.main.async { self.zoom = applied; self.guide = nil }
         }
+        #endif
     }
 
     func setModeDialVisible(_ visible: Bool) {
@@ -1642,7 +1717,6 @@ struct ScanFlow: View {
     @State private var replaceDraftOriginal = false
     @State private var draftDeleteConfirmation = false
     @State private var draftRevision = 0
-    @State private var focalMM = 24
 
     private var captureMode: ScanCaptureMode {
         if highQualityScan { return .highQuality }
@@ -1656,22 +1730,10 @@ struct ScanFlow: View {
             book = mode == .book
             highQualityScan = mode == .highQuality
             if mode == .highQuality {
-                focalMM = 24
                 camera.setZoom(1) // Full main-camera field of view; no digital zoom for HQ by default.
             }
             camera.resetForModeChange()
         })
-    }
-
-    private func cycleFocalLength() {
-        if abs(camera.zoom - CGFloat(focalMM) / 24) > 0.01 {
-            camera.setZoom(CGFloat(focalMM) / 24)
-            return
-        }
-        let options = [24, 28, 35]
-        focalMM = options[((options.firstIndex(of: focalMM) ?? 0) + 1) % options.count]
-        camera.setZoom(CGFloat(focalMM) / 24)
-        UISelectionFeedbackGenerator().selectionChanged()
     }
 
     private func pageBinding(fallback page: Page) -> Binding<Page> {
@@ -1766,6 +1828,7 @@ struct ScanFlow: View {
         VStack {
             HStack {
                 Button { if pages.isEmpty { dismiss() } else { confirmExit = true } } label: { Image(systemName: "xmark") }
+                    .accessibilityIdentifier("close-camera")
                 Spacer()
                 Button(camera.auto ? AppLanguage.text("camera.mode.auto") : AppLanguage.text("camera.mode.manual")) { camera.auto.toggle() }
                 Spacer()
@@ -1796,7 +1859,11 @@ struct ScanFlow: View {
                             })
                     }
                 }
+                #if targetEnvironment(simulator)
+                .overlay { Label("Симулятор · без камеры", systemImage: "camera.fill").foregroundStyle(.secondary) }
+                #else
                 .overlay { CameraGuide(guide: camera.guide, auto: camera.auto) }
+                #endif
             if camera.denied {
                 Text(AppLanguage.text("camera.permission")).font(.footnote)
                 if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -1814,7 +1881,7 @@ struct ScanFlow: View {
                 }
                 if draftStripVisible { draftStrip }
             }
-            if pages.isEmpty || !draftStripVisible { focalLengthControl }
+            focalLengthControl
             captureModeSelector
             Button {
                 batchCapture.toggle()
@@ -1928,29 +1995,47 @@ struct ScanFlow: View {
     }
 
     private var focalLengthControl: some View {
-        HStack(spacing: 16) {
-            Button(action: cycleFocalLength) {
-                VStack(spacing: 1) {
-                    Text("1×")
-                        .font(.subheadline.weight(.semibold).monospacedDigit())
-                    Text("\(focalMM) mm").font(.caption2.monospacedDigit())
+        let scale = camera.lens
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                ForEach(scale.stops.filter { $0 < 1 }, id: \.self) { value in
+                    zoomButton(value, title: String(format: "%.1f×", Double(value)))
                 }
-                .foregroundStyle(camera.zoom < 1.6 ? Color.cyan : Color.white)
-                .frame(width: 58, height: 46)
-                .background(.white.opacity(0.12), in: Capsule())
-            }
-            .accessibilityLabel(AppLanguage.format("focal.current", focalMM))
-            .accessibilityHint(AppLanguage.text("focal.hint"))
-            ForEach([2, 3], id: \.self) { zoom in
-                Button {
-                    camera.setZoom(CGFloat(zoom))
-                } label: {
-                    Text("\(zoom)×").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(abs(camera.zoom - CGFloat(zoom)) < 0.01 ? Color.cyan : Color.white)
-                        .frame(width: 44, height: 44)
+                zoomButton(1, title: "1×", mm: scale.mainMM)
+                ForEach(scale.focalLengths, id: \.self) { mm in
+                    zoomButton(CGFloat(mm)/CGFloat(scale.mainMM), title: "\(mm)", mm: mm)
                 }
-            }
+                ForEach(scale.stops.filter { $0 > 1 }, id: \.self) { value in
+                    zoomButton(value, title: String(format: value == value.rounded() ? "%.0f×" : "%.1f×", Double(value)))
+                }
+            }.padding(.horizontal, 12)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center)
+        .frame(height: 46)
+    }
+
+    private func zoomButton(_ value: CGFloat, title: String, mm: Int? = nil) -> some View {
+        let selected = abs(camera.zoom-value) < 0.012
+        return Button {
+            if value == 1 && selected, let next = camera.lens.focalLengths.first(where: { $0 > camera.lens.mainMM }) {
+                camera.setZoom(CGFloat(next)/CGFloat(camera.lens.mainMM))
+            } else { camera.setZoom(value) }
+            UISelectionFeedbackGenerator().selectionChanged()
+        } label: {
+            VStack(spacing: 1) {
+                Text(title).font(.subheadline.bold().monospacedDigit())
+                if let mm {
+                    Text(value == 1 ? "\(mm) mm" : "mm").font(.caption2.monospacedDigit())
+                }
+            }
+            .foregroundStyle(selected ? Color.black : Color.white)
+            .frame(width: value == 1 ? 56 : 46, height: 44)
+            .background(selected ? Color.cyan : Color.white.opacity(0.12), in: Capsule())
+        }
+        .accessibilityLabel(mm.map { AppLanguage.format("focal.current",$0) } ?? title)
+        .accessibilityIdentifier("lens-" + title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var draftStrip: some View {
@@ -2122,7 +2207,7 @@ struct ScanFlow: View {
         let spread = preset == .book && splitBookSpread && editingDraft == nil
         if spread {
             Task { @MainActor in
-                await captureBookSpread(image)
+                await captureBookSpread(image, zoom: fromCamera ? camera.zoom : 1)
             }
             return
         }
@@ -2136,7 +2221,7 @@ struct ScanFlow: View {
                 default: break
                 }
             }
-            page.zoom = camera.zoom
+            page.zoom = fromCamera ? camera.zoom : 1
             if let capturedHighQuality { page.highQuality = capturedHighQuality }
             current = page
             busy = false
@@ -2150,10 +2235,9 @@ struct ScanFlow: View {
     }
 
     @MainActor
-    private func captureBookSpread(_ image: UIImage) async {
+    private func captureBookSpread(_ image: UIImage, zoom: CGFloat) async {
         let leftURL = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
         let rightURL = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
-        let zoom = camera.zoom
         let ok = await runInBackground {
             let original = upright(image)
             // Keep the whole frame across both halves. Each side retains the full
@@ -2755,7 +2839,7 @@ struct Editor: View {
                 Text(title).font(.caption).foregroundStyle(.primary)
             }
             .frame(minWidth: 64, minHeight: 44)
-        }
+        }.accessibilityIdentifier("edit-" + icon)
     }
 
     func refresh() {
@@ -2992,6 +3076,7 @@ struct HomeView: View {
                 }
                 .disabled(working || merging || selecting)
                 .accessibilityLabel(studio("Копия библиотеки","Library backup"))
+                .accessibilityIdentifier("cloud")
             }
             Picker("", selection: $libraryTab) {
                 Text(AppLanguage.text("library.all")).tag(0)
@@ -3377,7 +3462,7 @@ struct HomeView: View {
                         .font(.headline).foregroundStyle(.white)
                         .padding(.horizontal, 22).frame(height: 54)
                         .background(StudioStyle.brand, in: Capsule())
-                }
+                }.accessibilityIdentifier("open-camera")
             }
             .disabled(working || merging)
             .shadow(color: .black.opacity(0.17), radius: 7, y: 3)
@@ -3465,7 +3550,7 @@ struct HomeView: View {
                     }.multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
-            }.buttonStyle(.plain)
+            }.buttonStyle(.plain).accessibilityIdentifier("document-" + url.lastPathComponent)
             if !selecting {
                 ShareLink(item: url) {
                     Image(systemName: "square.and.arrow.up").frame(width: 40, height: 44)
@@ -3693,6 +3778,8 @@ struct DocumentView: View {
     @State private var signing = false
     @State private var editing: EditTarget?
     @State private var thumbnailsVisible = true
+    @State private var lastOrder: [PDFPage] = []
+    @State private var lastIndex = 0
     @State private var selectedPages: Set<ObjectIdentifier> = []
     @State private var currentPageTick = 0
     @State private var showOrder = false
@@ -3739,6 +3826,23 @@ struct DocumentView: View {
         let total: String = String(pageList.count)
         return AppLanguage.format("page.of", number, total)
     }
+    private func moveCurrent(_ step: Int) {
+        let start = currentPageIndex, end = start + step
+        guard pageList.indices.contains(start), pageList.indices.contains(end) else { return }
+        var result = pageList
+        result.swapAt(start, end)
+        reorder(result)
+    }
+
+    private func undoPages() {
+        guard !lastOrder.isEmpty, let doc = holder.view.document else { return }
+        let restored = lastOrder
+        while doc.pageCount > 0 { doc.removePage(at: doc.pageCount-1) }
+        for page in restored { doc.insert(page, at: doc.pageCount) }
+        save()
+        if let page = doc.page(at: min(lastIndex, doc.pageCount-1)) { holder.view.go(to: page) }
+    }
+
     private var selectedMessage: String { AppLanguage.format("selected.pages.message", selectedPages.count) }
     private func pageTitle(_ page: PDFPage) -> String {
         let index: Int = holder.view.document?.index(for: page) ?? 0
@@ -3752,7 +3856,15 @@ struct DocumentView: View {
                 .background(Color(uiColor: .secondarySystemBackground))
 
             if !pageList.isEmpty {
-                VStack(spacing: 8) {
+                VStack(spacing: 2) {
+                    HStack(spacing: 8) {
+                    Button(action: undoPages) { Image(systemName: "arrow.uturn.backward").frame(width: 42, height: 42) }
+                        .disabled(lastOrder.isEmpty).accessibilityLabel(AppLanguage.text("clean.undo"))
+                        .accessibilityIdentifier("undo-pages")
+                    Spacer(minLength: 0)
+                    Button { moveCurrent(-1) } label: { Image(systemName: "arrow.left").frame(width: 38, height: 42) }
+                        .disabled(currentPageIndex == 0).accessibilityLabel(AppLanguage.text("pages.move.before"))
+                        .accessibilityIdentifier("page-back")
                     Button {
                         withAnimation(.snappy(duration: 0.22)) { thumbnailsVisible.toggle() }
                     } label: {
@@ -3769,6 +3881,18 @@ struct DocumentView: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(thumbnailsVisible ? AppLanguage.text("page.hidden") : AppLanguage.text("page.shown"))
 
+                    .accessibilityIdentifier("toggle-pages")
+                    Button { moveCurrent(1) } label: { Image(systemName: "arrow.right").frame(width: 38, height: 42) }
+                        .disabled(currentPageIndex + 1 >= pageList.count).accessibilityLabel(AppLanguage.text("pages.move.after"))
+                        .accessibilityIdentifier("page-next")
+                    Spacer(minLength: 0)
+                    Button {
+                        if let current = holder.view.currentPage { requestDelete(current) }
+                    } label: { Image(systemName: "trash").frame(width: 42, height: 42) }
+                    .tint(.red).disabled(pageList.count <= 1).accessibilityLabel(AppLanguage.text("delete.page"))
+                    .accessibilityIdentifier("delete-current")
+                    }
+                    .padding(.horizontal, 12)
                     if thumbnailsVisible {
                         PageFilmstrip(pages: pageList,
                                       currentIndex: currentPageIndex,
@@ -3778,7 +3902,7 @@ struct DocumentView: View {
                                       },
                                       reorder: { reorder($0) },
                                       delete: { requestDelete($0) })
-                            .frame(height: 166)
+                            .frame(height: 186)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
@@ -3896,7 +4020,7 @@ struct DocumentView: View {
             Button(action: recognize) {
                 Image(systemName: "text.viewfinder")
             }
-            .accessibilityLabel(AppLanguage.text("recognize"))
+            .accessibilityLabel(AppLanguage.text("recognize")).accessibilityIdentifier("ocr")
             .disabled(working || pageList.isEmpty)
             Menu {
                 ShareLink(item: activeURL) {
@@ -3919,7 +4043,7 @@ struct DocumentView: View {
     }
 
     private var homeButton: some View {
-        Button { dismiss() } label: { Label(AppLanguage.text("home"), systemImage: "house") }
+        Button { dismiss() } label: { Label(AppLanguage.text("home"), systemImage: "house") }.accessibilityIdentifier("library-home")
             .disabled(working)
     }
 
@@ -3988,7 +4112,7 @@ struct DocumentView: View {
 
     private func editorButton(_ title: String, _ symbol: String, destructive: Bool = false,
                               action: @escaping () -> Void) -> some View {
-        Button(action: action) { editorTool(title, symbol, destructive: destructive) }
+        Button(action: action) { editorTool(title, symbol, destructive: destructive) }.accessibilityIdentifier("pdf-" + symbol)
             .buttonStyle(.plain)
             .disabled(working)
     }
@@ -4112,9 +4236,12 @@ struct DocumentView: View {
               Set(pages.map(ObjectIdentifier.init)) == Set((0..<doc.pageCount).compactMap { doc.page(at: $0) }.map(ObjectIdentifier.init)) else { return }
         let visiblePage = holder.view.currentPage
         let visiblePageID = visiblePage.map(ObjectIdentifier.init)
+        let before = pageList, index = currentPageIndex
         while doc.pageCount > 0 { doc.removePage(at: doc.pageCount - 1) }
         for page in pages { doc.insert(page, at: doc.pageCount) }
         save()
+        lastOrder = before
+        lastIndex = index
         selectedPages = selectedPages.intersection(Set(pages.map(ObjectIdentifier.init)))
         if let visiblePageID, let currentPage = pages.first(where: { ObjectIdentifier($0) == visiblePageID }) {
             holder.view.go(to: currentPage)
@@ -4154,8 +4281,11 @@ struct DocumentView: View {
             return
         }
         let oldIndex = doc.index(for: page)
+        let before = pageList
         doc.removePage(at: oldIndex)
         save()
+        lastOrder = before
+        lastIndex = oldIndex
         if let next = doc.page(at: min(oldIndex, doc.pageCount - 1)) { holder.view.go(to: next) }
         refreshPages()
     }
@@ -4299,6 +4429,7 @@ struct DocumentView: View {
     }
 
     func save() {
+        lastOrder = []
         holder.view.layoutDocumentView()
         guard let document = holder.view.document else { return }
         refreshPages()
@@ -4856,6 +4987,9 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         view.backgroundColor = .clear
         collection.translatesAutoresizingMaskIntoConstraints = false
         trash.translatesAutoresizingMaskIntoConstraints = false
+        trash.accessibilityIdentifier = "page-bin"
+        trash.isAccessibilityElement = true
+        trash.numberOfLines = 2
         trash.textAlignment = .center
         trash.font = .preferredFont(forTextStyle: .caption1)
         trash.adjustsFontForContentSizeCategory = true
@@ -4891,7 +5025,7 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
             selectedID = nextID
             // Reconfigure visible thumbnails too: rotation can change without page identity changing.
             collection.reloadData()
-            if !changed && visibleChanged && pages.indices.contains(value.currentIndex) {
+            if (changed || visibleChanged) && pages.indices.contains(value.currentIndex) {
                 collection.scrollToItem(at: IndexPath(item: value.currentIndex, section: 0), at: .centeredHorizontally, animated: true)
             }
         }
@@ -4900,9 +5034,10 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
 
     private func updateTrash() {
         if dragging {
-            trash.text = "\u{1F5D1}  " + AppLanguage.text("delete")
+            trash.text = pages.count > 1 ? "🗑  " + AppLanguage.text("delete") : AppLanguage.text("keep.one.page")
             trash.textColor = .systemRed
-            trash.backgroundColor = .systemRed.withAlphaComponent(trashHighlighted ? 0.3 : 0.12)
+            trash.backgroundColor = .systemRed.withAlphaComponent(trashHighlighted ? 0.85 : 0.18)
+            if trashHighlighted { trash.textColor = .white }
         } else {
             trash.text = AppLanguage.text("pages.drag.hint")
             trash.textColor = .secondaryLabel
@@ -4919,12 +5054,14 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         cell.contentConfiguration = UIHostingConfiguration {
             VStack(spacing: 4) {
                 PageThumbnail(page: page, rotation: page.rotation)
+                    .id(ObjectIdentifier(page))
                     .padding(2)
                     .background(RoundedRectangle(cornerRadius: 6).fill(current ? Color.cyan.opacity(0.15) : Color.clear))
                     .overlay(RoundedRectangle(cornerRadius: 6).stroke(current ? Color.cyan : Color.secondary.opacity(0.25), lineWidth: current ? 2 : 1))
                 Text("\(indexPath.item + 1)").font(.caption2.monospacedDigit()).foregroundStyle(current ? Color.cyan : Color.secondary)
             }
         }.margins(.all, 0)
+        cell.accessibilityIdentifier = "page-" + String(indexPath.item + 1)
         cell.isAccessibilityElement = true
         cell.accessibilityLabel = AppLanguage.format("page.number", indexPath.item + 1)
         cell.accessibilityTraits = current ? [.button, .selected] : [.button]
@@ -4966,7 +5103,9 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
     func collectionView(_ collectionView: UICollectionView, dragSessionDidEnd session: UIDragSession) {
         dragging = false; trashHighlighted = false
         updateTrash()
-        if let model, !applyingMove { configure(model) }
+        if let model, !applyingMove, model.pages.map(ObjectIdentifier.init) == pages.map(ObjectIdentifier.init) {
+            configure(model)
+        }
     }
     private func localPage(_ session: UIDropSession) -> PDFPage? {
         guard model?.enabled == true, session.localDragSession?.localContext as? UUID == dragOwner,
@@ -4986,7 +5125,7 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
         coordinator.drop(item.dragItem, toItemAt: IndexPath(item: destination, section: 0))
     }
     private func movePage(from source: Int, to destination: Int) {
-        guard source != destination, !applyingMove, pages.indices.contains(source), pages.indices.contains(destination) else { return }
+        guard model?.enabled == true, source != destination, !applyingMove, pages.indices.contains(source), pages.indices.contains(destination) else { return }
         applyingMove = true
         let page = pages.remove(at: source)
         pages.insert(page, at: destination)
@@ -4996,7 +5135,9 @@ final class PageStripController: UIViewController, UICollectionViewDataSource,
             guard let self else { return }
             self.applyingMove = false
             self.model?.reorder(self.pages)
-            if !self.dragging, let model = self.model { self.configure(model) }
+            // The SwiftUI model still has the old page order until the next render pass.
+            // Reconfigure only from the fresh model supplied by updateUIViewController.
+            if !self.dragging { self.collection.reloadData() }
         }
     }
     // A separate drop target makes dropping on the bin explicit; hovering never deletes.
@@ -5269,8 +5410,8 @@ struct AppSettingsSheet: View {
                     Text(AppLanguage.text("book.spread.note"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Section("NPS 2.0") {
-                    let base = "https://github.com/Haker112233/SCANER_-/blob/release/nps-2.0/"
+                Section("NPS 2.1") {
+                    let base = "https://github.com/Haker112233/SCANER_-/blob/release/nps-2.1/"
                     if let privacy = URL(string: base + "PRIVACY.md"), let support = URL(string: base + "SUPPORT.md") {
                         Link(AppLanguage.text("privacy.link"), destination: privacy)
                         Link(AppLanguage.text("support.link"), destination: support)

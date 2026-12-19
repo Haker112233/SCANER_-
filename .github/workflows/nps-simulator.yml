@@ -1,13 +1,13 @@
 name: NPS iPhone simulator smoke tests
 on:
   push:
-    branches: [release/nps-2.0, main]
+    branches: [release/nps-2.1, main]
     paths: [App.swift, Studio.swift, ScanTools.swift, LibraryBackup.swift, .github/workflows/nps-simulator.yml]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: nps-2-report
+  group: nps-21-report
   cancel-in-progress: true
 jobs:
   simulator:
@@ -49,6 +49,10 @@ jobs:
                   let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("NPS-Smoke")
                   try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                   var results: [String: Bool] = [:]
+                  let triple = LensScale(wide: 2, lower: 1, upper: 30, mainMM: 24, switches: [2,10])
+                  results["triple_lens"] = triple.stops == [0.5,1,2,3,5] && triple.hardware(1) == 2 && triple.hardware(2) == 4 && triple.focalLengths == [28,35]
+                  let single = LensScale(wide: 1, lower: 1, upper: 2, mainMM: 26, switches: [])
+                  results["single_lens"] = single.stops == [1,2] && single.hardware(3) == 2 && single.hardware(0.5) == 1 && single.focalLengths == [28,35]
                   defer {
                       if let json = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]) {
                           try? json.write(to: root.appendingPathComponent("results.json"), options: .atomic)
@@ -243,7 +247,7 @@ jobs:
           from pathlib import Path
           root=Path('reports')
           results=json.loads((root/'results.json').read_text())
-          expected=['sync_both_ways','sync_repeat','vision_table','margin_object','clean_margin','white_paper','book_offsets','book_straightened','table_columns','edited_pdf','backup_restore','backup_validation','fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
+          expected=['single_lens','triple_lens','sync_both_ways','sync_repeat','vision_table','margin_object','clean_margin','white_paper','book_offsets','book_straightened','table_columns','edited_pdf','backup_restore','backup_validation','fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
           for ext, part in [('docx','word/document.xml'),('xlsx','xl/worksheets/sheet1.xml'),('pptx','ppt/slides/slide1.xml')]:
               try:
                   with zipfile.ZipFile(root/f'sample.{ext}') as z:

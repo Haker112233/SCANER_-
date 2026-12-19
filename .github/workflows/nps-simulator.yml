@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nps-2-smoke
+  group: nps-2-scan-validation
   cancel-in-progress: true
 jobs:
   simulator:
@@ -81,6 +81,61 @@ jobs:
                           && !reopened.unlock(withPassword: "wrong") && reopened.unlock(withPassword: "Test-1234")
                           && reopened.pageCount == 2
                   } else { results["password_pdf"] = false }
+                  let paperFormat = UIGraphicsImageRendererFormat()
+                  paperFormat.scale = 1
+                  paperFormat.opaque = true
+                  let renderer = UIGraphicsImageRenderer(size: CGSize(width: 720, height: 900), format: paperFormat)
+                  let sample = renderer.image { c in
+                      UIColor(white: 0.73, alpha: 1).setFill()
+                      c.fill(CGRect(x: 0, y: 0, width: 720, height: 900))
+                      UIColor(red: 0.82, green: 0.53, blue: 0.36, alpha: 1).setFill()
+                      c.cgContext.fillEllipse(in: CGRect(x: -48, y: 300, width: 128, height: 88))
+                      UIColor.black.setFill()
+                      c.fill(CGRect(x: 350, y: 420, width: 40, height: 40))
+                  }
+                  var scan = Page(existing: sample)
+                  scan.filter = .document
+                  let groups = MarginCleaner.find(scan)
+                  results["margin_object"] = groups.count == 1
+                  scan.cleanupStrokes = groups.flatMap { $0 }
+                  if let cg = scan.render().cgImage, let pixels = ScanRaster(cg, limit: 900) {
+                      func green(_ x: Int,_ y: Int) -> Int { Int(pixels.pixels[4*(y*pixels.width+x)+1]) }
+                      results["white_paper"] = green(120,100) > 193
+                      results["clean_margin"] = green(20,344) > 185 && green(370,440) < 70
+                  }
+                  let bent = renderer.image { c in
+                      UIColor.white.setFill()
+                      c.fill(CGRect(x: 0,y: 0,width: 720,height: 900))
+                      UIColor.black.setFill()
+                      for line in 0..<18 {
+                          for x in 0..<720 {
+                              let t = Double(x-360) / 360.0
+                              c.fill(CGRect(x: Double(x), y: 45 + Double(line*45) + 22*t*t, width: 1, height: 7))
+                          }
+                      }
+                  }
+                  if let cg = bent.cgImage, let raster = ScanRaster(cg, limit: 1000) {
+                      let lineMap = BookLines.offsets(raster) { x,y in (x,y) }
+                      results["book_offsets"] = lineMap[0] > 0.006 && lineMap[10] > 0.006 && abs(lineMap[5]) < 0.005
+                      var book = Page(existing: bent)
+                      book.flattenLines = true
+                      if let flat = book.render().cgImage, let proxy = ScanRaster(flat,limit: 1000) {
+                          let residual = BookLines.offsets(proxy) { x,y in (x,y) }
+                          results["book_straightened"] = abs(residual[0]) + abs(residual[10]) < abs(lineMap[0]) + abs(lineMap[10])
+                      }
+                  }
+                  let tableImage = renderer.image { c in
+                      UIColor.white.setFill()
+                      c.fill(CGRect(x: 0,y: 0,width: 720,height: 900))
+                      for (i,row) in [["Item","Price"],["Books","1200"],["Pens","300"],["Paper","500"]].enumerated() {
+                          for (col,word) in row.enumerated() {
+                              (word as NSString).draw(at: CGPoint(x: 60 + col*400, y: 125 + 140*i), withAttributes: [.font: UIFont.systemFont(ofSize: 45),.foregroundColor: UIColor.black])
+                          }
+                      }
+                  }
+                  if let cg = tableImage.cgImage, let rows = try? TableReader.detect(cg) {
+                      results["vision_table"] = rows.count == 4 && rows.allSatisfy { $0.count == 2 } && rows[1][1].contains("1200")
+                  }
                   let cells = [
                     TableReader.Cell(text: "Item", rect: CGRect(x: 0.1, y: 0.8, width: 0.1, height: 0.04)),
                     TableReader.Cell(text: "Qty", rect: CGRect(x: 0.4, y: 0.8, width: 0.1, height: 0.04)),
@@ -178,7 +233,7 @@ jobs:
           from pathlib import Path
           root=Path('reports')
           results=json.loads((root/'results.json').read_text())
-          expected=['table_columns','edited_pdf','backup_restore','backup_validation','fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
+          expected=['vision_table','margin_object','clean_margin','white_paper','book_offsets','book_straightened','table_columns','edited_pdf','backup_restore','backup_validation','fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
           for ext, part in [('docx','word/document.xml'),('xlsx','xl/worksheets/sheet1.xml'),('pptx','ppt/slides/slide1.xml')]:
               try:
                   with zipfile.ZipFile(root/f'sample.{ext}') as z:

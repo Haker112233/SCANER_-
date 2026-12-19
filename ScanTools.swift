@@ -199,3 +199,60 @@ enum BookLines {
         return offsets[i] + (offsets[min(offsets.count-1,i+1)]-offsets[i])*(x-Double(i))
     }
 }
+
+struct CaptureGuide: Equatable {
+    let points: [CGPoint]
+    let progress: CGFloat
+    let movePage: Bool
+    let inside: Bool
+}
+
+struct CameraGuide: View {
+    let guide: CaptureGuide?
+    let auto: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var message: String {
+        guard let guide else { return studio("Поместите лист в кадр","Fit the page in the frame") }
+        if guide.movePage && auto { return studio("Смените страницу","Turn the page") }
+        if !guide.inside { return studio("Отодвиньте камеру","Move the camera back") }
+        return auto ? studio("Держите ровно","Hold steady") : studio("Нажмите для съёмки","Tap the shutter")
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if let guide {
+                Quad(points: guide.points).fill(Color.cyan.opacity(0.10))
+                Quad(points: guide.points).stroke(guide.inside ? Color.cyan : Color.yellow,
+                                                  style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+            } else {
+                Color.clear
+            }
+            HStack(spacing: 9) {
+                if auto {
+                    ZStack {
+                        Circle().stroke(.white.opacity(0.35), lineWidth: 2)
+                        Circle().trim(from: 0, to: guide?.progress ?? 0)
+                            .stroke(.cyan, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }.frame(width: 17,height: 17)
+                }
+                Text(message).font(.footnote.weight(.semibold))
+            }
+            .foregroundStyle(.white).padding(.horizontal, 15).padding(.vertical, 9)
+            .background(.black.opacity(0.68), in: Capsule()).padding(.bottom, 10)
+        }
+        .animation(reduceMotion ? nil : .linear(duration: 0.105), value: guide)
+        .allowsHitTesting(false)
+    }
+}
+
+struct ShutterPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.65 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.91 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}

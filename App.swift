@@ -703,18 +703,25 @@ func upright(_ img: UIImage) -> UIImage {
 // full-resolution scan without blurring letters or colored stamps.
 private enum PaperIllumination {
     static let kernel = CIColorKernel(source: """
-        kernel vec4 normalizePaper(__sample pixel, __sample paper) {
-            float white = dot(paper.rgb, vec3(0.2126, 0.7152, 0.0722));
-            float gain = clamp(0.94 / max(white, 0.30), 1.0, 1.8);
-            float strength = smoothstep(0.27, 0.55, white);
-            vec3 rgb = mix(pixel.rgb, min(pixel.rgb * gain, vec3(1.0)), strength * 0.82);
+        kernel vec4 normalizePaper(__sample pixel, __sample paper, float amount) {
+            vec3 weights = vec3(0.2126, 0.7152, 0.0722);
+            float white = dot(paper.rgb, weights);
+            float light = dot(pixel.rgb, weights);
+            float confidence = smoothstep(0.11, 0.42, white);
+            float chroma = max(max(pixel.r, pixel.g), pixel.b) - min(min(pixel.r, pixel.g), pixel.b);
+            float neutral = 1.0 - smoothstep(0.045, 0.22, chroma);
+            float gain = clamp(0.98 / max(white, 0.12), 1.0, 3.2);
+            vec3 corrected = clamp(pixel.rgb * gain, 0.0, 1.0);
+            float paperMask = smoothstep(0.69, 0.94, light * gain) * neutral;
+            corrected = mix(corrected, vec3(1.0), paperMask * 0.84);
+            vec3 rgb = mix(pixel.rgb, corrected, amount * confidence * (0.50 + neutral * 0.50));
             return vec4(rgb, pixel.a);
         }
         """)
 
-    static func correct(_ input: CIImage) -> CIImage {
+    static func correct(_ input: CIImage, amount: Double) -> CIImage {
         let bounds = input.extent
-        guard bounds.width > 8, bounds.height > 8, let kernel else { return input }
+        guard amount > 0, bounds.width > 8, bounds.height > 8, let kernel else { return input }
         let factor = min(1, 480 / max(bounds.width, bounds.height))
         let small = input
             .transformed(by: CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
@@ -728,7 +735,7 @@ private enum PaperIllumination {
             .transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY))
             .clampedToExtent()
             .cropped(to: bounds)
-        return kernel.apply(extent: bounds, arguments: [input, paper]) ?? input
+        return kernel.apply(extent: bounds, arguments: [input, paper, NSNumber(value: amount)]) ?? input
     }
 }
 
@@ -805,6 +812,8 @@ struct Page {
     var curved = UserDefaults.standard.bool(forKey: "book")
     var rectangularCrop = false
     var sharpen = true
+    var whitening = 0.84
+    var flattenLines = UserDefaults.standard.bool(forKey: "book")
     var brightness: Double = 0
     var contrast: Double = 1
     var cleanupStrokes: [CleanupStroke] = []
@@ -818,6 +827,7 @@ struct Page {
         image = source
         quad = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
         filter = .original
+        flattenLines = false
         curved = false
         sharpen = false
         highQuality = false
@@ -954,6 +964,16 @@ struct Page {
         let uLeft: [Double] = vs.map { value(left, $0) }
         let uRight: [Double] = vs.map { value(right, $0) }
 
+        var profile: [Double] = []
+        if flattenLines, let raster = ScanRaster(cg, limit: 1050) {
+            profile = BookLines.offsets(raster) { u, v in
+                let l = value(left,v), r = value(right,v)
+                let t = value(top,u), b = value(bottom,u)
+                let point = plane.map(l*(1-u)+r*u, t*(1-v)+b*v)
+                return (point.x/Double(sw), point.y/Double(sh))
+            }
+        }
+        let shifts = us.map { BookLines.interpolate(profile, at: $0) }
         let space = CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.noneSkipLast.rawValue
         var source = [UInt8](repeating: 0, count: sw * sh * 4)
@@ -967,8 +987,10 @@ struct Page {
             target.withUnsafeMutableBufferPointer { (dst: inout UnsafeMutableBufferPointer<UInt8>) -> Void in
                 guard let input = src.baseAddress, let output = dst.baseAddress else { return }
                 DispatchQueue.concurrentPerform(iterations: height) { y in
-                    let v: Double = vs[y]
+                    let fraction = vs[y]
+                    let taper = min(1.0, min(fraction, 1.0-fraction)*9)
                     for x in 0..<width {
+                        let v = fraction + shifts[x]*taper
                         let u: Double = us[x]
                         let flatU: Double = uLeft[y] * (1 - u) + uRight[y] * u
                         let flatV: Double = vTop[x] * (1 - v) + vBottom[x] * v
@@ -1070,7 +1092,7 @@ struct Page {
         fix.bottomRight = p[2]
         fix.bottomLeft = p[3]
         var out = input
-        if bends.contains(where: { $0 != .zero }), let flat = unwarp(cg) {
+        if (flattenLines || bends.contains(where: { $0 != .zero })), let flat = unwarp(cg) {
             out = CIImage(cgImage: flat)
         } else if let corrected = fix.outputImage, corrected.extent.width > 1, corrected.extent.height > 1 {
             let size = outputSize(w, h)
@@ -1081,7 +1103,7 @@ struct Page {
         }
 
         if filter != .original {
-            out = PaperIllumination.correct(out)
+            out = PaperIllumination.correct(out, amount: whitening)
             let f = CIFilter.documentEnhancer()
             f.inputImage = out
             f.amount = highQuality ? 0.6 : 0.85
@@ -1132,7 +1154,7 @@ struct Page {
 }
 
 final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
-    @Published var quad: [CGPoint]?
+    @Published private(set) var guide: CaptureGuide?
     @Published private(set) var frameAspect: CGFloat = 3.0 / 4.0
     private var lastFrameAspect: CGFloat = 3.0 / 4.0
     @Published var denied = false
@@ -1221,7 +1243,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             self.awaitingNextPage = true
             self.resetTracking()
             if self.session.isRunning { self.session.stopRunning() }
-            DispatchQueue.main.async { self.quad = nil }
+            DispatchQueue.main.async { if self.guide != nil { self.guide = nil } }
         }
     }
 
@@ -1392,7 +1414,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             }
             resetTracking()
             lastDetectionAt = now
-            DispatchQueue.main.async { self.quad = nil }
+            DispatchQueue.main.async { if self.guide != nil { self.guide = nil } }
             return
         }
         // Compare against a fixed anchor, not the previous frame: slow drift is motion too.
@@ -1410,8 +1432,16 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             stableSince = now
             focusedForAnchor = false
         }
-        let overlay = smoothed
-        DispatchQueue.main.async { self.quad = overlay }
+        // Require a complete page with a small margin before automatic capture.
+        let inside = found.allSatisfy {
+            $0.x > 0.008 && $0.x < 0.992 && $0.y > 0.008 && $0.y < 0.992
+        }
+        let hold: TimeInterval = UserDefaults.standard.bool(forKey: "highQualityScan") ? 1.1 : 0.65
+        let elapsed = now - (stableSince ?? now)
+        let active = autoEnabled && focusedForAnchor && inside && !requirePageChange && Date() > readyAt
+        let progress = active ? min(1.0, max(0.0, elapsed/hold)) : 0
+        let overlay = CaptureGuide(points: smoothed, progress: CGFloat(progress), movePage: requirePageChange, inside: inside)
+        DispatchQueue.main.async { if self.guide != overlay { self.guide = overlay } }
         missingSince = nil
         if requirePageChange {
             let changed: Bool
@@ -1439,11 +1469,6 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
             stableSince = now
             return
         }
-        // Require a complete page with a small margin before automatic capture.
-        let inside = found.allSatisfy {
-            $0.x > 0.008 && $0.x < 0.992 && $0.y > 0.008 && $0.y < 0.992
-        }
-        let hold: TimeInterval = UserDefaults.standard.bool(forKey: "highQualityScan") ? 1.1 : 0.65
         guard focusedForAnchor, inside, now - since >= hold,
               let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
               !device.isAdjustingFocus, !device.isAdjustingExposure else { return }
@@ -1539,7 +1564,19 @@ struct Preview: UIViewRepresentable {
 }
 
 struct Quad: Shape {
-    let points: [CGPoint]
+    var points: [CGPoint]
+    typealias Corner = AnimatablePair<CGFloat, CGFloat>
+    typealias Edge = AnimatablePair<Corner, Corner>
+    var animatableData: AnimatablePair<Edge, Edge> {
+        get {
+            func point(_ i: Int) -> Corner { Corner(points[i].x, points[i].y) }
+            return AnimatablePair(Edge(point(0), point(1)), Edge(point(2), point(3)))
+        }
+        set {
+            points = [newValue.first.first, newValue.first.second, newValue.second.first, newValue.second.second]
+                .map { CGPoint(x: $0.first, y: $0.second) }
+        }
+    }
     func path(in rect: CGRect) -> Path {
         var p = Path()
         p.addLines(points.map { CGPoint(x: $0.x * rect.width, y: $0.y * rect.height) })
@@ -1759,14 +1796,13 @@ struct ScanFlow: View {
                             })
                     }
                 }
-                .overlay {
-                    if let q = camera.quad {
-                        // рамка не должна перехватывать касания для фокуса
-                        Quad(points: q).fill(Color.cyan.opacity(0.2)).allowsHitTesting(false)
-                        Quad(points: q).stroke(Color.cyan, lineWidth: 3).allowsHitTesting(false)
-                    }
+                .overlay { CameraGuide(guide: camera.guide, auto: camera.auto) }
+            if camera.denied {
+                Text(AppLanguage.text("camera.permission")).font(.footnote)
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    Link(AppLanguage.text("settings"), destination: url)
                 }
-            if camera.denied { Text(AppLanguage.text("camera.permission")) }
+            }
             if !pages.isEmpty {
                 Button {
                     withAnimation(.easeInOut(duration: 0.2)) { draftStripVisible.toggle() }
@@ -1811,6 +1847,7 @@ struct ScanFlow: View {
                     }
                     .frame(width: 84, height: 84)
                 }
+                .buttonStyle(ShutterPress())
                 .accessibilityLabel(AppLanguage.text("scan"))
                 Spacer()
                 Button {
@@ -2129,6 +2166,7 @@ struct ScanFlow: View {
             var left = Page(existing: original)
             left.quad = [frame[0], top, bottom, frame[3]]
             left.curved = true
+            left.flattenLines = true
             left.sharpen = true
             left.filter = ScanFilter(rawValue: UserDefaults.standard.integer(forKey: "filter")) ?? .document
             left.zoom = zoom
@@ -2255,6 +2293,10 @@ struct Editor: View {
     @State private var brushWidth = 0.025
     @State private var adaptiveBrush = true
     @State private var brushPoints: [CGPoint] = []
+    @State private var scanningEdges = false
+    @State private var noEdges = false
+    @State private var cleanupGroups: [Int] = []
+    @State private var comparing = false
     @State private var result: UIImage?
     @State private var version = 0
     @State private var previewTask: Task<Void, Never>?
@@ -2319,7 +2361,14 @@ struct Editor: View {
                     .overlay { handles }
                     .padding(20)
             } else if let result {
-                Image(uiImage: result).resizable().aspectRatio(contentMode: .fit).padding(20)
+                Image(uiImage: comparing ? page.image : result).resizable().aspectRatio(contentMode: .fit).padding(20)
+                    .overlay(alignment: .bottomTrailing) {
+                        Label(studio("До","Before"), systemImage: "square.on.square")
+                            .font(.caption.bold()).padding(9).background(.regularMaterial, in: Capsule())
+                            .padding(12)
+                    }
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 0).onChanged { _ in comparing = true }.onEnded { _ in comparing = false })
             } else {
                 ProgressView()
             }
@@ -2367,6 +2416,13 @@ struct Editor: View {
                         brushPoints = []
                         if !cleaning { refresh() }
                     }
+                    tool(studio("Строки книги","Book lines"), page.flattenLines ? "text.alignleft" : "book.pages") {
+                        page.flattenLines.toggle()
+                        adjusting = false
+                        cropping = false
+                        cleaning = false
+                        refresh()
+                    }.background(page.flattenLines ? Color.cyan.opacity(0.20) : .clear, in: RoundedRectangle(cornerRadius: 12))
                     tool(AppLanguage.text("rotate"), "rotate.right") {
                         cleaning = false
                         page.turns += 1
@@ -2407,6 +2463,9 @@ struct Editor: View {
             version += 1
             result = nil
             dragStart = nil
+            cleanupGroups = []
+            noEdges = false
+            comparing = false
             brushPoints = []
             cleaning = false
             if !cropping { refresh() }
@@ -2415,18 +2474,44 @@ struct Editor: View {
 
     private var cleanupPanel: some View {
         VStack(spacing: 6) {
-            Toggle(AppLanguage.text("clean.adaptive"), isOn: $adaptiveBrush).font(.caption)
+            HStack {
+                Button {
+                    scanningEdges = true
+                    noEdges = false
+                    let snapshot = page
+                    let identity = pageEditIdentity
+                    Task { @MainActor in
+                        let groups = await runInBackground { MarginCleaner.find(snapshot) }
+                        scanningEdges = false
+                        guard identity == pageEditIdentity && cleaning else { return }
+                        noEdges = groups.isEmpty
+                        for strokes in groups {
+                            cleanupGroups.append(strokes.count)
+                            page.cleanupStrokes.append(contentsOf: strokes)
+                        }
+                    }
+                } label: {
+                    Label(studio("Очистить края","Clean edges"), systemImage: "wand.and.stars")
+                }.buttonStyle(.bordered).disabled(scanningEdges)
+                if scanningEdges { ProgressView() }
+                Toggle(AppLanguage.text("clean.adaptive"), isOn: $adaptiveBrush).font(.caption)
+            }.font(.subheadline)
+            Text(noEdges ? studio("Объекты не найдены. Проведите кистью по полю.", "No objects detected. Brush the margin manually.") : studio("Проверьте края. Лишнее можно отменить по одному объекту.", "Check the edges. Undo one object at a time."))
+                .font(.caption2).foregroundStyle(.secondary)
             HStack {
                 Text(AppLanguage.text("clean.brush")).font(.caption)
                 Slider(value: $brushWidth, in: 0.006...0.10)
             }
             HStack {
                 Button(AppLanguage.text("clean.undo")) {
-                    if !page.cleanupStrokes.isEmpty { page.cleanupStrokes.removeLast() }
+                    if !page.cleanupStrokes.isEmpty {
+                        let n = cleanupGroups.popLast() ?? 1
+                        page.cleanupStrokes.removeLast(min(n, page.cleanupStrokes.count))
+                    }
                 }
                 .disabled(page.cleanupStrokes.isEmpty)
                 Spacer()
-                Button(AppLanguage.text("adjust.reset")) { page.cleanupStrokes.removeAll() }
+                Button(AppLanguage.text("adjust.reset")) { page.cleanupStrokes.removeAll(); cleanupGroups = [] }
                     .disabled(page.cleanupStrokes.isEmpty)
                 Spacer()
                 Button(AppLanguage.text("done")) {
@@ -2472,6 +2557,7 @@ struct Editor: View {
                 .onEnded { _ in
                     if !brushPoints.isEmpty {
                         let color = adaptiveBrush ? cleanupPaperColor(page.image, points: brushPoints, width: brushWidth) : nil
+                        cleanupGroups.append(1)
                         page.cleanupStrokes.append(CleanupStroke(points: brushPoints, width: brushWidth, paperRGB: color))
                     }
                     brushPoints = []
@@ -2500,6 +2586,15 @@ struct Editor: View {
                     .buttonStyle(.plain)
                 }
             }
+            if page.filter != .original {
+                HStack {
+                    Text(studio("Бумага","Whiten")).font(.caption)
+                    Slider(value: $page.whitening, in: 0...1, step: 0.02, onEditingChanged: { active in
+                        if !active { refresh() }
+                    })
+                    Text(String(format: "%.0f%%", page.whitening * 100)).font(.caption.monospacedDigit()).frame(width: 42)
+                }
+            }
             HStack {
                 Text(AppLanguage.text("adjust.brightness")).font(.caption)
                 Slider(value: $page.brightness, in: -0.25...0.25, step: 0.01, onEditingChanged: { active in
@@ -2518,6 +2613,7 @@ struct Editor: View {
             }
             Button(AppLanguage.text("adjust.reset")) {
                 page.brightness = 0
+                page.whitening = 0.84
                 page.contrast = 1
                 refresh()
             }
@@ -2665,8 +2761,8 @@ struct Editor: View {
     func refresh() {
         previewTask?.cancel()
         version += 1
-        result = nil
-        guard !cropping else { return }
+        comparing = false
+        guard !cropping else { result = nil; return }
         let wanted = version, snapshot = page
         previewTask = Task { @MainActor in
             do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
@@ -2681,7 +2777,9 @@ struct Editor: View {
                 }
                 return preview.render()
             }
-            if !Task.isCancelled, wanted == version { result = image }
+            if !Task.isCancelled, wanted == version {
+                withAnimation(.easeOut(duration: 0.16)) { result = image }
+            }
         }
     }
 }
@@ -5590,6 +5688,8 @@ private struct DraftPageEdit: Codable, Equatable {
     let filter: Int
     let rectangularCrop: Bool?
     let highQuality: Bool?
+    let flattenLines: Bool?
+    let whitening: Double?
     let brightness: Double?
     let contrast: Double?
     let cleanupStrokes: [CleanupStroke]?
@@ -5598,6 +5698,8 @@ private struct DraftPageEdit: Codable, Equatable {
         curved = page.curved; sharpen = page.sharpen; bends = page.bends; filter = page.filter.rawValue
         rectangularCrop = page.rectangularCrop
         highQuality = page.highQuality
+        flattenLines = page.flattenLines
+        whitening = page.whitening
         brightness = page.brightness
         contrast = page.contrast
         cleanupStrokes = page.cleanupStrokes
@@ -5611,6 +5713,8 @@ private struct DraftPageEdit: Codable, Equatable {
         page.curved = curved; page.sharpen = sharpen; page.bends = bends; page.filter = filter
         page.rectangularCrop = rectangularCrop ?? false
         page.highQuality = highQuality ?? false
+        page.flattenLines = flattenLines ?? false
+        page.whitening = min(1, max(0, whitening ?? 0.84))
         let b = brightness ?? 0, k = contrast ?? 1
         page.brightness = b.isFinite ? min(0.25, max(-0.25, b)) : 0
         page.contrast = k.isFinite ? min(1.5, max(0.7, k)) : 1

@@ -104,6 +104,8 @@ enum AppLanguage {
         "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
         "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
         "clean.page": ["Очистка", "Cleanup", "Limpiar", "Nettoyer", "Bereinigen", "Pulisci", "Limpar", "清理", "クリーンアップ", "تنظيف"],
+        "book.spread": ["Разворот книги: две страницы", "Book spread: two pages", "Libro: dos páginas", "Livre : deux pages", "Buch: zwei Seiten", "Libro: due pagine", "Livro: duas páginas", "书籍：双页", "本：見開き2ページ", "كتاب: صفحتان"],
+        "book.spread.note": ["В режиме «Книга» снимайте весь разворот, расположив корешок вертикально по центру. Границы каждой страницы можно исправить.", "In Book mode, capture the entire spread with the spine vertical and centered. Adjust each page’s borders afterward.", "En modo Libro, centra el lomo verticalmente y ajusta los bordes después.", "En mode Livre, centrez la reliure verticalement puis ajustez les bords.", "Im Buchmodus den Falz vertikal zentrieren; Ränder danach anpassen.", "In modalità Libro, centra il dorso in verticale e regola i bordi.", "No modo Livro, centralize a lombada na vertical e ajuste as bordas.", "书籍模式下将书脊垂直居中拍摄，之后可调整每页边缘。", "本モードで背を縦に中央へ配置し、撮影後に各ページの枠を調整します。", "في وضع الكتاب اجعل الكعب عمودياً في الوسط ثم اضبط حدود الصفحتين."],
         "clean.adaptive": ["Подбирать цвет бумаги", "Match paper color", "Igualar color del papel", "Adapter la couleur du papier", "Papierfarbe anpassen", "Adatta colore carta", "Combinar cor do papel", "匹配纸张颜色", "用紙の色に合わせる", "مطابقة لون الورق"],
         "clean.brush": ["Кисть", "Brush", "Pincel", "Pinceau", "Pinsel", "Pennello", "Pincel", "画笔", "ブラシ", "فرشاة"],
         "clean.undo": ["Отменить", "Undo", "Deshacer", "Annuler", "Rückgängig", "Annulla", "Desfazer", "撤销", "元に戻す", "تراجع"],
@@ -1472,6 +1474,7 @@ struct ScanFlow: View {
     @State private var busy = false
     @State private var status = AppLanguage.text("working")
     @AppStorage("book") private var book = false
+    @AppStorage("splitBookSpread") private var splitBookSpread = false
     @AppStorage("highQualityScan") private var highQualityScan = false
     @AppStorage("batchCapture") private var batchCapture = true
     @AppStorage("scanPreset") private var scanPreset = 0
@@ -1957,6 +1960,13 @@ struct ScanFlow: View {
         busy = true
         camera.stop()
         let preset = captureMode
+        let spread = preset == .book && splitBookSpread && editingDraft == nil
+        if spread {
+            Task { @MainActor in
+                await captureBookSpread(image)
+            }
+            return
+        }
         Task { @MainActor in
             var page = await runInBackground { Page(image) }
             if editingDraft == nil {
@@ -1978,6 +1988,49 @@ struct ScanFlow: View {
                 }
             }
         }
+    }
+
+    @MainActor
+    private func captureBookSpread(_ image: UIImage) async {
+        let leftURL = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
+        let rightURL = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
+        let zoom = camera.zoom
+        let ok = await runInBackground {
+            let original = upright(image)
+            // Keep the whole frame across both halves. Each side retains the full
+            // source so the user can move the gutter or other boundaries later.
+            var left = Page(existing: original)
+            left.quad = [CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0),
+                         CGPoint(x: 0.5, y: 1), CGPoint(x: 0, y: 1)]
+            left.curved = true
+            left.sharpen = true
+            left.filter = ScanFilter(rawValue: UserDefaults.standard.integer(forKey: "filter")) ?? .document
+            left.zoom = zoom
+            var right = left
+            right.quad = [CGPoint(x: 0.5, y: 0), CGPoint(x: 1, y: 0),
+                          CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 1)]
+            let savedLeft = DraftPageStore.save(left, to: leftURL)
+            let savedRight = savedLeft && DraftPageStore.save(right, to: rightURL)
+            if !savedRight {
+                for url in [leftURL, rightURL] {
+                    try? FileManager.default.removeItem(at: url)
+                    DraftPageStore.removeSidecars(url)
+                }
+            }
+            return savedRight
+        }
+        busy = false
+        guard ok else {
+            failed = true
+            camera.start()
+            return
+        }
+        pages.append(contentsOf: [leftURL, rightURL])
+        persistDraftOrder(pages)
+        draftRevision &+= 1
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // Review both pages instead of auto-accepting a potentially misplaced gutter.
+        await loadDraft(leftURL)
     }
 
     @MainActor
@@ -4818,6 +4871,7 @@ struct AppSettingsSheet: View {
     @Binding var selection: String
     @AppStorage("searchablePDFOnSave") private var searchablePDFOnSave = true
     @AppStorage("autoNameScans") private var autoNameScans = false
+    @AppStorage("splitBookSpread") private var splitBookSpread = false
     @Environment(\.dismiss) private var dismiss
 
     private let choices: [(String, String)] = [
@@ -4836,6 +4890,11 @@ struct AppSettingsSheet: View {
                     Toggle(AppLanguage.text("library.auto.name"), isOn: $autoNameScans)
                         .disabled(!searchablePDFOnSave)
                     Text(AppLanguage.text("library.auto.name.note"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section(AppLanguage.text("book")) {
+                    Toggle(AppLanguage.text("book.spread"), isOn: $splitBookSpread)
+                    Text(AppLanguage.text("book.spread.note"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section(AppLanguage.text("language")) {

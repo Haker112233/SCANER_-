@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: nps-2-final-check
+  group: nps-2-report
   cancel-in-progress: true
 jobs:
   simulator:
@@ -196,7 +196,7 @@ jobs:
           <key>CFBundleIdentifier</key><string>com.example.myscanner.smoke</string>
           <key>CFBundleName</key><string>NPS</string>
           <key>CFBundlePackageType</key><string>APPL</string>
-          <key>CFBundleShortVersionString</key><string>1.2.1</string>
+          <key>CFBundleShortVersionString</key><string>2.0.0</string>
           <key>CFBundleVersion</key><string>1</string>
           <key>MinimumOSVersion</key><string>17.0</string>
           <key>UIDeviceFamily</key><array><integer>1</integer></array>
@@ -237,7 +237,7 @@ jobs:
           done
           xcrun simctl io "$DEVICE" screenshot reports/home.png || true
           test -s "$DATA/Library/Caches/NPS-Smoke/results.json"
-          cp "$DATA/Library/Caches/NPS-Smoke/"* reports/
+          cp "$DATA/Library/Caches/NPS-Smoke/"{results.json,sample.docx,sample.xlsx,sample.pptx,normal.pdf,paired.pdf} reports/
           python3 - <<'PY'
           import json, zipfile, xml.etree.ElementTree as ET
           from pathlib import Path

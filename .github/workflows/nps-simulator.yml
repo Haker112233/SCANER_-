@@ -1,13 +1,13 @@
 name: NPS iPhone simulator smoke tests
 on:
   push:
-    branches: [release/nps-1.3]
+    branches: [release/nps-1.3, main]
     paths: [App.swift, .github/workflows/nps-simulator.yml]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: nps-simulator-release
+  group: nps-simulator-release-final
   cancel-in-progress: true
 jobs:
   simulator:

@@ -42,9 +42,10 @@ enum AppLanguage {
 
     // порядок значений как в supported
     static let translations: [String: [String]] = [
-        "recent": ["Недавние","Recent","Recientes","Récents","Zuletzt","Recenti","Recentes","最近","最近","الأخيرة"],
         "library": ["Все сканы","All scans","Escaneos","Numérisations","Alle Scans","Scansioni","Digitalizações","全部扫描","すべて","كل المسوحات"],
         "start.scan": ["Сканировать","Scan","Escanear","Scanner","Scannen","Scansiona","Digitalizar","扫描","スキャン","مسح"],
+        "privacy.link": ["Конфиденциальность","Privacy","Privacidad","Confidentialité","Datenschutz","Privacy","Privacidade","隐私","プライバシー","الخصوصية"],
+        "support.link": ["Поддержка","Support","Ayuda","Assistance","Hilfe","Assistenza","Suporte","支持","サポート","الدعم"],
         "app.name": ["NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS", "NPS"],
         "add": ["Добавить", "Add", "Añadir", "Ajouter", "Hinzufügen", "Aggiungi", "Adicionar", "添加", "追加", "إضافة"],
         "alert.ok": ["ОК", "OK", "OK", "OK", "OK", "OK", "OK", "好", "OK", "حسنًا"],
@@ -2934,7 +2935,7 @@ struct HomeView: View {
 
     private var homeStage1: some View {
         homeList
-            .navigationTitle("NPS")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
             .toolbar { homeToolbar }
@@ -3061,7 +3062,7 @@ struct HomeView: View {
     private var homeList: some View {
         List {
             if indexing { ProgressView(AppLanguage.text("read.docs")) }
-            if shown.isEmpty && !files.isEmpty {
+            if shown.isEmpty && !files.isEmpty && query.isEmpty {
                 Text(AppLanguage.text("library.empty")).foregroundStyle(.secondary)
             }
             ForEach(shown, id: \.self) { url in
@@ -3078,7 +3079,7 @@ struct HomeView: View {
         .overlay {
             if files.isEmpty && query.isEmpty {
                 EmptyLibraryBrand()
-            } else if shown.isEmpty && !indexing {
+            } else if !query.isEmpty && shown.isEmpty && !indexing {
                 ContentUnavailableView.search(text: query)
             }
         }
@@ -5210,6 +5211,13 @@ struct AppSettingsSheet: View {
                     Toggle(AppLanguage.text("book.spread"), isOn: $splitBookSpread)
                     Text(AppLanguage.text("book.spread.note"))
                         .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("NPS 1.3") {
+                    let base = "https://github.com/Haker112233/SCANER_-/blob/release/nps-1.3/"
+                    if let privacy = URL(string: base + "PRIVACY.md"), let support = URL(string: base + "SUPPORT.md") {
+                        Link(AppLanguage.text("privacy.link"), destination: privacy)
+                        Link(AppLanguage.text("support.link"), destination: support)
+                    }
                 }
                 Section(AppLanguage.text("language")) {
                     ForEach(choices, id: \.0) { code, title in

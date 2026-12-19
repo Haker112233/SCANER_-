@@ -1050,8 +1050,13 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                                  format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
             }
         }
-        let luminance = stride(from: 0, to: pixels.count, by: 4).map {
-            (0.299 * Double(pixels[$0]) + 0.587 * Double(pixels[$0 + 1]) + 0.114 * Double(pixels[$0 + 2])) / 255
+        var luminance: [Double] = []
+        luminance.reserveCapacity(256)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            let red = Double(pixels[index]) * 0.299
+            let green = Double(pixels[index + 1]) * 0.587
+            let blue = Double(pixels[index + 2]) * 0.114
+            luminance.append((red + green + blue) / 255.0)
         }
         let mean = luminance.reduce(0, +) / Double(luminance.count)
         return luminance.map { $0 - mean }

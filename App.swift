@@ -3968,6 +3968,39 @@ enum OfficeTextExport {
         return storedZip([("[Content_Types].xml", types), ("_rels/.rels", relationships), ("word/document.xml", document)])
     }
 
+    static let excelType = UTType("org.openxmlformats.spreadsheetml.sheet") ?? UTType(filenameExtension: "xlsx") ?? .data
+
+    // A conservative export: one OCR line per row, explicit tabs delimit cells.
+    // Text cells are never interpreted as formulas or numbers.
+    static func excel(_ text: String) -> Data {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n").prefix(1_048_576)
+        var rows = ""
+        for (index, line) in lines.enumerated() {
+            let number = index + 1
+            rows += "<row r=\"\(number)\">"
+            for (column, field) in line.components(separatedBy: "\t").prefix(16_384).enumerated() {
+                var n = column + 1
+                var letters = ""
+                while n > 0 {
+                    n -= 1
+                    letters = String(UnicodeScalar(65 + n % 26)!) + letters
+                    n /= 26
+                }
+                let address = letters + String(number)
+                rows += "<c r=\"\(address)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + escape(String(field.prefix(32767))) + "</t></is></c>"
+            }
+            rows += "</row>"
+        }
+        let sheet = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + rows + "</sheetData></worksheet>"
+        let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+        let root = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+        let workbook = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"OCR\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+        let relationships = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>"
+        return storedZip([("[Content_Types].xml", types), ("_rels/.rels", root), ("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", relationships), ("xl/worksheets/sheet1.xml", sheet)])
+    }
+
     private static func storedZip(_ entries: [(String, String)]) -> Data {
         func u16(_ value: UInt16, _ output: inout Data) {
             output.append(UInt8(truncatingIfNeeded: value))
@@ -4037,8 +4070,8 @@ struct OCRTextFile: FileDocument {
     }
 }
 
-struct OCRWordFile: FileDocument {
-    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType] }
+struct OCROfficeFile: FileDocument {
+    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType, OfficeTextExport.excelType] }
     let data: Data
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -4057,8 +4090,10 @@ struct TextSheet: View {
     @State private var edited: String
     @State private var exporting = false
     @State private var exportFailed = false
-    @State private var exportingWord = false
-    @State private var wordFile: OCRWordFile?
+    @State private var exportingOffice = false
+    @State private var officeFile: OCROfficeFile?
+    @State private var officeType = OfficeTextExport.wordType
+    @State private var officeExtension = "docx"
     @Environment(\.dismiss) private var dismiss
 
     init(text: String, filename: String, warning: String?) {
@@ -4090,14 +4125,26 @@ struct TextSheet: View {
                         Label(AppLanguage.text("ocr.export.txt"), systemImage: "doc.badge.arrow.up")
                     }
                     .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    Button("Word (.docx)") {
-                        wordFile = OCRWordFile(data: OfficeTextExport.word(edited))
-                        exportingWord = true
+                    Menu {
+                        Button("Word (.docx)") {
+                            officeType = OfficeTextExport.wordType
+                            officeExtension = "docx"
+                            officeFile = OCROfficeFile(data: OfficeTextExport.word(edited))
+                            exportingOffice = true
+                        }
+                        Button("Excel (.xlsx)") {
+                            officeType = OfficeTextExport.excelType
+                            officeExtension = "xlsx"
+                            officeFile = OCROfficeFile(data: OfficeTextExport.excel(edited))
+                            exportingOffice = true
+                        }
+                    } label: {
+                        Label(AppLanguage.text("export"), systemImage: "doc.text")
                     }
                     .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .fileExporter(isPresented: $exportingWord, document: wordFile,
-                                  contentType: OfficeTextExport.wordType, defaultFilename: filename + ".docx") { result in
-                        wordFile = nil
+                    .fileExporter(isPresented: $exportingOffice, document: officeFile,
+                                  contentType: officeType, defaultFilename: filename + "." + officeExtension) { result in
+                        officeFile = nil
                         if case .failure = result { exportFailed = true }
                     }
                 }

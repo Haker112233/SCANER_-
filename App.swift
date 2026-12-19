@@ -186,6 +186,8 @@ enum AppLanguage {
         "delete.page.center": ["Удалить эту страницу?", "Delete this page?", "¿Eliminar esta página?", "Supprimer cette page ?", "Diese Seite löschen?", "Eliminare questa pagina?", "Excluir esta página?", "删除此页面？", "このページを削除しますか？", "حذف هذه الصفحة؟"],
         "delete.file.center": ["Удалить этот файл?", "Delete this file?", "¿Eliminar este archivo?", "Supprimer ce fichier ?", "Diese Datei löschen?", "Eliminare questo file?", "Excluir este arquivo?", "删除此文件？", "このファイルを削除しますか？", "حذف هذا الملف؟"],
         "delete.draft.center": ["Удалить все снятые страницы?", "Delete all captured pages?", "¿Eliminar todas las páginas capturadas?", "Supprimer toutes les pages capturées ?", "Alle aufgenommenen Seiten löschen?", "Eliminare tutte le pagine acquisite?", "Excluir todas as páginas capturadas?", "删除所有已拍摄页面？", "撮影したページをすべて削除しますか？", "حذف جميع الصفحات الملتقطة؟"],
+        "scan.batch": ["Серия", "Batch", "Lote", "Série", "Stapel", "Serie", "Lote", "连续扫描", "連続スキャン", "دفعة"],
+        "scan.single": ["По одной", "Single", "Una página", "Une page", "Einzeln", "Singola", "Uma página", "单页", "単ページ", "صفحة واحدة"],
         "scan.hq": ["Высококачественное сканирование", "High-quality scanning", "Escaneo de alta calidad", "Numérisation haute qualité", "Hochwertiger Scan", "Scansione di alta qualità", "Digitalização de alta qualidade", "高质量扫描", "高画質スキャン", "مسح ضوئي عالي الجودة"],
         "scan.mode": ["Режим сканирования", "Scan mode", "Modo de escaneo", "Mode de numérisation", "Scanmodus", "Modalità scansione", "Modo de digitalização", "扫描模式", "スキャンモード", "وضع المسح"],
         "scan.mode.drag": ["Проведи по шкале или нажми на режим", "Drag the dial or tap a mode", "Desliza la escala o toca un modo", "Faites glisser la molette ou touchez un mode", "Skala ziehen oder Modus antippen", "Scorri la ghiera o tocca una modalità", "Arraste o seletor ou toque no modo", "滑动刻度或轻点模式", "ダイヤルを動かすかモードをタップ", "اسحب القرص أو اضغط على الوضع"],
@@ -903,6 +905,11 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var lastDetectionAt: TimeInterval = 0
     private var focusedForAnchor = false
     private var awaitingNextPage = false
+    private var latestSignature: [Double] = []
+    private var capturedSignature: [Double] = []
+    private var requirePageChange = false
+    private var changeSince: TimeInterval?
+    private var missingSince: TimeInterval?
 
     private func resetTracking() {
         anchor = []
@@ -914,7 +921,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private var busy = false
     private var readyAt = Date()
 
-    func start() {
+    func start(requireNewPage: Bool = false) {
         AVCaptureDevice.requestAccess(for: .video) { ok in
             DispatchQueue.main.async { self.denied = !ok }
             if ok {
@@ -922,6 +929,9 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                     self.configure()
                     self.resetTracking()
                     self.awaitingNextPage = false
+                    self.requirePageChange = requireNewPage
+                    self.changeSince = nil
+                    self.missingSince = nil
                     self.readyAt = Date().addingTimeInterval(1.5)
                     if !self.session.isRunning { self.session.startRunning() }
                 }
@@ -997,6 +1007,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private func capture() {
         if busy || awaitingNextPage || automaticCapturePaused || !session.isRunning { return }
         busy = true
+        capturedSignature = latestSignature
         captureHighQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
         takeWhenSharp(attempt: 0)
     }
@@ -1022,6 +1033,30 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         photo.capturePhoto(with: settings, delegate: self)
     }
 
+    // Tiny luminance fingerprint. Mean removal reduces sensitivity to exposure shifts.
+    private func frameSignature(_ buffer: CVPixelBuffer) -> [Double] {
+        let input = CIImage(cvPixelBuffer: buffer)
+        let extent = input.extent
+        guard extent.width > 0, extent.height > 0 else { return [] }
+        let center = extent.insetBy(dx: extent.width * 0.15, dy: extent.height * 0.15)
+        let image = input.cropped(to: center)
+            .transformed(by: CGAffineTransform(translationX: -center.minX, y: -center.minY))
+            .transformed(by: CGAffineTransform(scaleX: 16 / center.width, y: 16 / center.height))
+        var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            if let base = bytes.baseAddress {
+                ciContext.render(image, toBitmap: base, rowBytes: 16 * 4,
+                                 bounds: CGRect(x: 0, y: 0, width: 16, height: 16),
+                                 format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            }
+        }
+        let luminance = stride(from: 0, to: pixels.count, by: 4).map {
+            (0.299 * Double(pixels[$0]) + 0.587 * Double(pixels[$0 + 1]) + 0.114 * Double(pixels[$0 + 2])) / 255
+        }
+        let mean = luminance.reduce(0, +) / Double(luminance.count)
+        return luminance.map { $0 - mean }
+    }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard !busy, !awaitingNextPage, !automaticCapturePaused, session.isRunning,
               let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
@@ -1038,6 +1073,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         guard now - lastDetectionAt >= 0.10 else { return }
         if lastDetectionAt > 0, now - lastDetectionAt > 0.45 { resetTracking() }
         lastDetectionAt = now
+        latestSignature = frameSignature(buffer)
         var found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
         if let points = found, UserDefaults.standard.bool(forKey: "book") {
             let input = CIImage(cvPixelBuffer: buffer)
@@ -1050,6 +1086,11 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         guard let found, found.count == 4, found.allSatisfy({
             $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y)
         }) else {
+            if requirePageChange {
+                if missingSince == nil { missingSince = now }
+                if let since = missingSince, now - since >= 0.45 { requirePageChange = false }
+                changeSince = nil
+            }
             resetTracking()
             lastDetectionAt = now
             DispatchQueue.main.async { self.quad = nil }
@@ -1072,6 +1113,26 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         }
         let overlay = smoothed
         DispatchQueue.main.async { self.quad = overlay }
+        missingSince = nil
+        if requirePageChange {
+            let changed: Bool
+            if !capturedSignature.isEmpty, capturedSignature.count == latestSignature.count {
+                let delta = zip(capturedSignature, latestSignature).reduce(0.0) { sum, pair in
+                    sum + abs(pair.0 - pair.1)
+                } / Double(capturedSignature.count)
+                changed = delta > 0.065
+            } else {
+                changed = false
+            }
+            if changed {
+                if changeSince == nil { changeSince = now }
+                if let since = changeSince, now - since >= 0.35 {
+                    requirePageChange = false
+                    resetTracking()
+                }
+            } else { changeSince = nil }
+            return
+        }
         guard autoEnabled, Date() > readyAt, let since = stableSince else { return }
         if !focusedForAnchor, now - since >= 0.25 {
             focusedForAnchor = true
@@ -1226,6 +1287,7 @@ struct ScanFlow: View {
     @State private var status = AppLanguage.text("working")
     @AppStorage("book") private var book = false
     @AppStorage("highQualityScan") private var highQualityScan = false
+    @AppStorage("batchCapture") private var batchCapture = true
     @State private var showModeDial = false
     @GestureState private var modeGestureTracking = false
     @State private var modeHoldActive = false
@@ -1300,7 +1362,7 @@ struct ScanFlow: View {
             }
         }
         .onAppear {
-            camera.onPhoto = { image, quality in process(image, capturedHighQuality: quality) }
+            camera.onPhoto = { image, quality in process(image, capturedHighQuality: quality, fromCamera: true) }
             camera.start()
         }
         .onDisappear { camera.setModeDialVisible(false); camera.stop() }
@@ -1404,6 +1466,19 @@ struct ScanFlow: View {
             }
             if pages.isEmpty || !draftStripVisible { focalLengthControl }
             captureModeSelector
+            Button {
+                batchCapture.toggle()
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                Label(AppLanguage.text(batchCapture ? "scan.batch" : "scan.single"),
+                      systemImage: batchCapture ? "square.stack" : "doc")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(batchCapture ? Color.mint : Color.white)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .background(.white.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(.plain)
             HStack(alignment: .center) {
                 Button {
                     camera.setModeDialVisible(true)
@@ -1682,7 +1757,7 @@ struct ScanFlow: View {
         }
     }
 
-    func process(_ image: UIImage, capturedHighQuality: Bool? = nil) {
+    func process(_ image: UIImage, capturedHighQuality: Bool? = nil, fromCamera: Bool = false) {
         guard !busy, current == nil else { return }
         showModeDial = false
         if editingDraft != nil { replaceDraftOriginal = true }
@@ -1694,6 +1769,12 @@ struct ScanFlow: View {
             if let capturedHighQuality { page.highQuality = capturedHighQuality }
             current = page
             busy = false
+            if fromCamera && batchCapture && editingDraft == nil {
+                if await keep() {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    camera.start(requireNewPage: true)
+                }
+            }
         }
     }
 

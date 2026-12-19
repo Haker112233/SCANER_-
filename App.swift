@@ -366,7 +366,28 @@ func corners(_ r: VNRectangleObservation) -> [CGPoint] {
 
 /// Берём только лист, который накрывает центр кадра. Всё, что висит или лежит сбоку, игнорируем.
 func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGPoint]? {
-    func atCenter(_ points: [CGPoint]) -> Bool {
+    func polygonArea(_ points: [CGPoint]) -> CGFloat {
+        guard points.count == 4 else { return 0 }
+        var sum: CGFloat = 0
+        for i in 0..<4 {
+            let a = points[i], b = points[(i + 1) % 4]
+            sum += a.x * b.y - b.x * a.y
+        }
+        return abs(sum) * 0.5
+    }
+    func validCentered(_ points: [CGPoint]) -> Bool {
+        guard points.count == 4, points.allSatisfy({
+            $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y)
+        }), polygonArea(points) >= 0.035 else { return false }
+        var sign: CGFloat = 0
+        for i in 0..<4 {
+            let a = points[i], b = points[(i + 1) % 4], c = points[(i + 2) % 4]
+            guard hypot(b.x - a.x, b.y - a.y) >= 0.06 else { return false }
+            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            guard abs(cross) > 0.0005 else { return false }
+            if i == 0 { sign = cross }
+            else if sign * cross <= 0 { return false }
+        }
         var path = Path()
         path.addLines(points)
         path.closeSubpath()
@@ -377,7 +398,7 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
     // Под углом confidence часто ниже — даём сегментации больше шансов (она точнее прямоугольников).
     if let found = segmentation.results?.first, found.confidence > max(0.25, confidence - 0.15) {
         let points = corners(found)
-        if atCenter(points) { return points }
+        if validCentered(points) { return points }
     }
     // нейросеть выбрала не тот лист: ищем все прямоугольники и берём тот, что в центре
     // При сильном угле углы сильно отклоняются от 90° — tolerance до максимума 45°.
@@ -389,10 +410,12 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
     rectangles.quadratureTolerance = 45
     rectangles.minimumConfidence = 0.25
     try? handler.perform([rectangles])
-    func area(_ r: VNRectangleObservation) -> CGFloat { r.boundingBox.width * r.boundingBox.height }
+    func score(_ r: VNRectangleObservation) -> CGFloat {
+        polygonArea(corners(r)) * (0.5 + 0.5 * CGFloat(r.confidence))
+    }
     return (rectangles.results ?? [])
-        .filter { atCenter(corners($0)) && area($0) < 0.95 }
-        .max { area($0) < area($1) }
+        .filter { validCentered(corners($0)) && polygonArea(corners($0)) < 0.97 }
+        .max { score($0) < score($1) }
         .map { corners($0) }
 }
 
@@ -586,7 +609,10 @@ struct Page {
         image = upright(source)
         var detected: [CGPoint]?
         if let cg = image.cgImage { detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.4) }
-        quad = detected ?? fullQuad
+        // A failed detection must never silently cut off the document margins.
+        // Keep the complete image; the user can adjust the crop manually.
+        quad = detected ?? [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0),
+                            CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
         if UserDefaults.standard.bool(forKey: "book") && detected != nil, let cg = image.cgImage {
             let trimmed = trimAtGutter(quad, in: cg)
             quad = trimmed.quad

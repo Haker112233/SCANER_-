@@ -176,6 +176,8 @@ enum AppLanguage {
         "add.fail.n": ["Не удалось добавить фото: %d", "Photos not added: %d", "Fotos no añadidas: %d", "Photos non ajoutées : %d", "Nicht hinzugefügt: %d", "Foto non aggiunte: %d", "Fotos não adicionadas: %d", "未添加照片数：%d", "追加できない写真：%d", "صور لم تُضف: %d"],
         "ocr.partial": ["⚠️ Не распознано страниц: %d", "⚠️ Pages not recognized: %d", "⚠️ Páginas sin reconocer: %d", "⚠️ Pages non reconnues : %d", "⚠️ Nicht erkannt: %d", "⚠️ Pagine non riconosciute: %d", "⚠️ Páginas não reconhecidas: %d", "⚠️ 未识别页数：%d", "⚠️ 認識できないページ：%d", "⚠️ صفحات لم تُقرأ: %d"],
         "ocr.fail": ["Не получилось распознать текст.", "Text recognition failed.", "No se pudo reconocer el texto.", "Échec de la reconnaissance.", "Texterkennung fehlgeschlagen.", "Riconoscimento non riuscito.", "Falha no reconhecimento.", "文字识别失败。", "文字を認識できません。", "تعذّر التعرّف على النص."],
+        "library.auto.name": ["Автоназвание по тексту PDF", "Name scans from PDF text", "Nombrar escaneos por texto", "Nommer les scans selon le texte", "Scans nach PDF-Text benennen", "Nomina scansioni dal testo", "Nomear digitalizações pelo texto", "根据 PDF 文本命名", "PDFテキストで自動命名", "تسمية المسح حسب النص"],
+        "library.auto.name.note": ["Использует первую подходящую строку распознанного текста в имени файла. Может включать личные данные.", "Uses the first suitable recognized line in the filename. May include personal data.", "Usa una línea reconocida en el nombre; puede incluir datos personales.", "Utilise une ligne reconnue dans le nom ; peut contenir des données personnelles.", "Nutzt eine erkannte Textzeile; kann persönliche Daten enthalten.", "Usa una riga riconosciuta; può includere dati personali.", "Usa uma linha reconhecida; pode incluir dados pessoais.", "使用识别出的文本行命名，可能包含个人信息。", "認識した行をファイル名に使用します。個人情報を含む場合があります。", "يستخدم سطراً من النص وقد يتضمن بيانات شخصية."],
         "pdf.protect": ["Защитить PDF паролем", "Password-protect PDF", "Proteger PDF con contraseña", "Protéger le PDF par mot de passe", "PDF mit Passwort schützen", "Proteggi PDF con password", "Proteger PDF com senha", "PDF 密码保护", "PDFをパスワード保護", "حماية PDF بكلمة مرور"],
         "pdf.password": ["Пароль", "Password", "Contraseña", "Mot de passe", "Passwort", "Password", "Senha", "密码", "パスワード", "كلمة المرور"],
         "pdf.confirm.password": ["Повторите пароль", "Confirm password", "Confirmar contraseña", "Confirmer le mot de passe", "Passwort bestätigen", "Conferma password", "Confirmar senha", "确认密码", "パスワードを確認", "تأكيد كلمة المرور"],
@@ -278,6 +280,26 @@ func freeURL(_ name: String) -> URL {
         n += 1
     }
     return url
+}
+
+func autoNamedScan(_ original: URL) -> URL {
+    guard UserDefaults.standard.bool(forKey: "autoNameScans"),
+          let document = PDFDocument(url: original),
+          let text = document.page(at: 0)?.string else { return original }
+    let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:*?\"<>|"))
+    for line in text.components(separatedBy: .newlines).prefix(20) {
+        let clean = line.components(separatedBy: invalid).joined(separator: " ")
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        guard clean.count >= 4, clean.rangeOfCharacter(from: .letters) != nil else { continue }
+        let name = String(clean.prefix(55))
+        let destination = freeURL(name)
+        do {
+            try FileManager.default.moveItem(at: original, to: destination)
+            return destination
+        } catch { return original }
+    }
+    return original
 }
 
 func stamp() -> String {
@@ -1958,8 +1980,9 @@ struct ScanFlow: View {
             failed = true
             return
         }
+        let finalURL = await runInBackground { autoNamedScan(destination) }
         clearDraft()
-        saved(destination)
+        saved(finalURL)
         dismiss()
     }
 }
@@ -4547,6 +4570,7 @@ func authenticate() async -> Bool {
 struct AppSettingsSheet: View {
     @Binding var selection: String
     @AppStorage("searchablePDFOnSave") private var searchablePDFOnSave = true
+    @AppStorage("autoNameScans") private var autoNameScans = false
     @Environment(\.dismiss) private var dismiss
 
     private let choices: [(String, String)] = [
@@ -4562,6 +4586,10 @@ struct AppSettingsSheet: View {
             Form {
                 Section("PDF") {
                     Toggle(AppLanguage.text("text.layer"), isOn: $searchablePDFOnSave)
+                    Toggle(AppLanguage.text("library.auto.name"), isOn: $autoNameScans)
+                        .disabled(!searchablePDFOnSave)
+                    Text(AppLanguage.text("library.auto.name.note"))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section(AppLanguage.text("language")) {
                     ForEach(choices, id: \.0) { code, title in

@@ -580,6 +580,39 @@ func upright(_ img: UIImage) -> UIImage {
     return UIGraphicsImageRenderer(size: size, format: format).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
 }
 
+// Estimate slowly varying paper illumination at low resolution, then correct the
+// full-resolution scan without blurring letters or colored stamps.
+private enum PaperIllumination {
+    static let kernel = CIColorKernel(source: """
+        kernel vec4 normalizePaper(__sample pixel, __sample paper) {
+            float white = dot(paper.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float gain = clamp(0.94 / max(white, 0.30), 1.0, 1.8);
+            float strength = smoothstep(0.27, 0.55, white);
+            vec3 rgb = mix(pixel.rgb, min(pixel.rgb * gain, vec3(1.0)), strength * 0.82);
+            return vec4(rgb, pixel.a);
+        }
+        """)
+
+    static func correct(_ input: CIImage) -> CIImage {
+        let bounds = input.extent
+        guard bounds.width > 8, bounds.height > 8, let kernel else { return input }
+        let factor = min(1, 480 / max(bounds.width, bounds.height))
+        let small = input
+            .transformed(by: CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
+            .transformed(by: CGAffineTransform(scaleX: factor, y: factor))
+        let smallBounds = small.extent
+        let paper = small.clampedToExtent()
+            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 6.0])
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 10.0])
+            .cropped(to: smallBounds)
+            .transformed(by: CGAffineTransform(scaleX: 1 / factor, y: 1 / factor))
+            .transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY))
+            .clampedToExtent()
+            .cropped(to: bounds)
+        return kernel.apply(extent: bounds, arguments: [input, paper]) ?? input
+    }
+}
+
 enum ScanFilter: Int, CaseIterable {
     case document, original, gray, blackWhite
 
@@ -829,6 +862,7 @@ struct Page {
         }
 
         if filter != .original {
+            out = PaperIllumination.correct(out)
             let f = CIFilter.documentEnhancer()
             f.inputImage = out
             f.amount = highQuality ? 0.6 : 0.85

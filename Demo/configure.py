@@ -45,3 +45,50 @@ s.write_text(s.read_text().replace('struct ScannerApp: App {','struct ScannerApp
 tour=pathlib.Path('Demo/Tour.swift')
 s.write_text(s.read_text().replace('if CommandLine.arguments.contains("--sample")', 'if CommandLine.arguments.contains("--field-report") { seedReport() } else if CommandLine.arguments.contains("--sample")')+'\n'+pathlib.Path('Demo/Report.swift').read_text())
 tour.write_text(tour.read_text()+'\n'+pathlib.Path('Demo/Extras.swift').read_text())
+
+# Use the real application and Vision detection; supply a reproducible optical
+# test image in place of the unavailable AVFoundation input on the simulator.
+import base64
+def photo(name):
+    data = base64.b64encode(pathlib.Path("Demo", name).read_bytes()).decode()
+    return 'UIImage(data:Data(base64Encoded:"' + data + '")!)!'
+def replace_once(source, old, new):
+    assert source.count(old) == 1, old
+    return source.replace(old,new)
+code = s.read_text()
+code = replace_once(code, 'Preview(session: camera.session)', 'Image(uiImage: sampleCapture).resizable()')
+code = replace_once(code, '.overlay { Label("Симулятор · без камеры", systemImage: "camera.fill").foregroundStyle(.secondary) }', '.overlay { CameraGuide(guide: camera.guide, auto: camera.auto) }')
+code = replace_once(code, 'if CommandLine.arguments.contains("--field-report") { seedReport() }',
+    'if CommandLine.arguments.contains("--field-report") { UserDefaults.standard.set(false, forKey:"batchCapture"); seedReport() }')
+code = replace_once(code, 'func start(requireNewPage: Bool = false) {','''func start(requireNewPage: Bool = false) {
+        DispatchQueue.main.asyncAfter(deadline: .now()+1.0) {
+            guard let cg = sampleCapture.cgImage else { return }
+            self.queue.async {
+                self.awaitingNextPage = false
+                self.busy = false
+                self.resetTracking()
+                let context = VNImageRequestHandler(cgImage:cg,options:[:])
+                let points = centerDocument(context, confidence:0.8)
+                print("NPS simulator fixture", points as Any)
+                for step in 0...48 {
+                    self.queue.asyncAfter(deadline:.now()+Double(step)*0.115) {
+                        guard !self.busy, !self.awaitingNextPage else { return }
+                        self.simulateDetection(points)
+                    }
+                }
+            }
+        }
+''')
+code = replace_once(code, 'guard let found, found.count == 4, found.allSatisfy({','''simulateDetection(found)
+    }
+
+    private func simulateDetection(_ found:[CGPoint]?) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let found, found.count == 4, found.allSatisfy({''')
+code = replace_once(code, '''guard focusedForAnchor, inside, now - since >= hold,
+              let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+              !device.isAdjustingFocus, !device.isAdjustingExposure else { return }
+        capture()''', '''guard focusedForAnchor, inside, now - since >= hold else { return }
+        awaitingNextPage = true
+        DispatchQueue.main.async { self.onPhoto?(sampleCapture, false) }''')
+s.write_text(code+'\nlet samplePlan = '+photo('sheet.jpg')+'\nlet sampleCapture = '+photo('optical.jpg')+'\n')

@@ -7,6 +7,10 @@ func seedReport() {
     try? UIGraphicsPDFRenderer(bounds:size).writePDF(to:file) { context in
         for i in headings.indices {
             context.beginPage()
+            if i == 0 {
+                samplePlan.draw(in:size)
+                continue
+            }
             let c = context.cgContext
             c.setFillColor(UIColor.white.cgColor)
             c.fill(size)
@@ -24,14 +28,12 @@ func seedReport() {
             line("Подготовка основания завершена.",350,24)
             line("Размеры соответствуют проекту.",392,24)
             c.setStrokeColor(ink.cgColor)
-            for col in 0...4 {
-                let x = 56 + CGFloat(col)*120
-                c.stroke(CGRect(x:x,y:490,width:10,height:192))
-                c.stroke(CGRect(x:x-7,y:568,width:24,height:24))
-            }
-            for y in [490,576,674] {
-                c.stroke(CGRect(x:56,y:y,width:490,height:8))
-            }
+            line("Приложение",480,22,bold:true)
+            line("Схема участка. Лист 1.",520,22)
+            c.setLineWidth(0.7)
+            c.stroke(CGRect(x:42,y:588,width:516,height:96))
+            line("Отметка о проверке",605,16)
+            line("Основание принято",636,21,bold:true)
             line("Отдел технического контроля",750,18)
         }
     }

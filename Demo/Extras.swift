@@ -23,7 +23,10 @@ extension Tour {
             pause()
         }
         _ = item("document-Акт.pdf").waitForExistence(timeout:15)
-        pause(5)
+        tap("open-camera")
+        pause(12)
+        if item("close-camera").exists { tap("close-camera") }
+        else { app.terminate(); app.launch(); pause(3) }
         tap("document-Акт.pdf")
         tap("page-2")
         move("page-2","page-1")

@@ -1,7 +1,7 @@
 name: Record the iPhone app
 on:
   push:
-    branches: [release/nps-2.1]
+    branches: [demo/nps-commercial-v2]
     paths: ['Demo/**', '.github/workflows/tour.yml']
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ permissions:
 jobs:
   record:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Build UI tests and boot iPhone

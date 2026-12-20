@@ -39,23 +39,11 @@ jobs:
             (46.2,53.7,'Делись готовым файлом. Меньше бумажной работы, больше времени на главное.'),
             (54.0,59.9,'Эн-пи-си. Надёжный простой сканер. Твои документы. Твои правила.')
           ]
-          out=None
-          import subprocess
           for i,(start,end,txt) in enumerate(parts):
               a,sr=tts.synthesize(txt,lang='ru')
               a=np.asarray(a).reshape(-1).astype(np.float32)
               sf.write(f'output/phrase{i}.wav',a,sr)
-              if out is None: out=np.zeros(round(sr*60),dtype=np.float32)
-              # Fit only if necessary, with pitch-preserving tempo adjustment, not truncation.
-              maxdur=end-start
-              if len(a)/sr>maxdur:
-                  ratio=len(a)/sr/maxdur
-                  subprocess.run(['ffmpeg','-v','error','-y','-i',f'output/phrase{i}.wav','-af',f'atempo={ratio*1.015:.5f}',f'fit{i}.wav'],check=True)
-                  a,_=sf.read(f'fit{i}.wav',dtype='float32')
-              k=round(start*sr); n=min(len(a),len(out)-k)
-              out[k:k+n]=a[:n]
               print(i,start,end,len(a)/sr,txt,flush=True)
-          sf.write('output/NPS_studio_voice.wav',out,sr,subtype='PCM_16')
           Path('output/credits.txt').write_text('BlueTTS V3 (MIT), David voice preset, LibriTTS-R CC BY 4.0, https://github.com/maxmelichov/BlueTTS')
           PY
           uv run python nps.py

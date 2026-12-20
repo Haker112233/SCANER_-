@@ -23,14 +23,24 @@ extension Tour {
             pause()
         }
         tap("open-camera")
-        pause(8)
-        tap("Продолжить")
-        pause(8)
-        tap("Продолжить")
-        pause(8)
-        tap("Сохранить PDF")
-        pause(6)
-        guard item("page-3").waitForExistence(timeout:65) else { XCTFail("Three-page capture was not saved"); return }
+        for page in 1...3 {
+            let status = "Страница \(page) из \(page)"
+            let label = app.staticTexts[status].firstMatch
+            guard label.waitForExistence(timeout:180) else {
+                XCTFail("Review did not reach " + status)
+                return
+            }
+            let key = page == 3 ? "Сохранить PDF" : "Продолжить"
+            let button = item(key)
+            guard button.waitForExistence(timeout:40), button.wait(for: \.isEnabled, toEqual: true, timeout:90) else {
+                XCTFail("Not ready for " + key)
+                return
+            }
+            pause(2.8)
+            tap(key)
+        }
+        guard item("page-3").waitForExistence(timeout:210) else { XCTFail("Three-page capture was not saved"); return }
+        pause(3)
         tap("page-2")
         move("page-2","page-1")
         tap("page-3")
@@ -40,7 +50,8 @@ extension Tour {
         tap("Да")
         tap("page-1")
         tap("ocr")
-        pause(12)
+        _ = item("Закрыть").waitForExistence(timeout:120)
+        pause(6)
         tap("Закрыть")
         let rename = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Переименовать документ")).firstMatch
         if rename.waitForExistence(timeout:3) { rename.tap() }

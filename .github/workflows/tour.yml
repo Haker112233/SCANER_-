@@ -8,7 +8,7 @@ on:
       scene:
         description: Screen recording
         type: choice
-        options: [testRealScreens, testTools]
+        options: [testRealScreens, testTools, testFieldReport]
         default: testRealScreens
 permissions:
   contents: read
@@ -32,10 +32,11 @@ jobs:
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
       - name: Record actual interactions
         env:
-          SCENE: ${{ inputs.scene || 'testTools' }}
+          SCENE: ${{ inputs.scene || 'testFieldReport' }}
         run: |
           set -euo pipefail
           python3 -c 'import time; print(time.time())' > Capture/start.txt
+          xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
           xcrun simctl io "$ID" recordVideo --codec=h264 --force Capture/screen.mp4 &
           PID=$!
           sleep 2

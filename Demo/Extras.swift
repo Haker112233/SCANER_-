@@ -2,6 +2,56 @@ import XCTest
 
 extension Tour {
     @MainActor
+    func testFieldReport() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--field-report", "-AppleLanguages", "(ru)", "-AppleLocale", "ru_RU"]
+        app.launch()
+        func pause(_ t:Double = 1.6) { Thread.sleep(forTimeInterval:t) }
+        func item(_ key:String) -> XCUIElement {
+            app.descendants(matching:.any).matching(identifier:key).firstMatch
+        }
+        func tap(_ key:String) {
+            let button = item(key)
+            guard button.waitForExistence(timeout:8) else { print("missing " + key); return }
+            print("NPS-TOUR \(Date().timeIntervalSince1970) " + key)
+            button.tap()
+            pause()
+        }
+        func move(_ source:String, _ target:String) {
+            let center = CGVector(dx:0.5,dy:0.5)
+            item(source).coordinate(withNormalizedOffset:center).press(forDuration:0.85,thenDragTo:item(target).coordinate(withNormalizedOffset:center),withVelocity:XCUIGestureVelocity(rawValue:120),thenHoldForDuration:0.4)
+            pause()
+        }
+        _ = item("document-Акт.pdf").waitForExistence(timeout:15)
+        pause(5)
+        tap("document-Акт.pdf")
+        tap("page-2")
+        move("page-2","page-1")
+        tap("page-3")
+        tap("pdf-rotate.right")
+        tap("pdf-rotate.left")
+        move("page-3","page-bin")
+        tap("Да")
+        tap("page-1")
+        tap("ocr")
+        pause(12)
+        tap("Закрыть")
+        tap("library-home")
+        app.coordinate(withNormalizedOffset:CGVector(dx:0.87,dy:0.36)).tap()
+        pause()
+        tap("Переименовать")
+        let field = app.textFields.firstMatch
+        if field.exists {
+            field.tap()
+            field.typeText(" 17")
+            tap("Сохранить")
+        }
+        pause(3)
+        tap("Отправить")
+        pause(7)
+    }
+
+    @MainActor
     func testTools() {
         continueAfterFailure = true
         let app = XCUIApplication()

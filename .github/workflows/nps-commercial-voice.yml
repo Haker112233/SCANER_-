@@ -1,0 +1,67 @@
+name: NPS Russian commercial narration
+on:
+  push:
+    branches: [demo/nps-commercial-voice]
+    paths: ['.github/workflows/nps-commercial-voice.yml']
+permissions:
+  contents: read
+jobs:
+  voice:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CC0 Russian neural voice
+        run: |
+          python -m pip install 'piper-tts>=1.5'
+          python -m piper.download_voices ru_RU-denis-medium --data-dir .
+          curl -fsSL https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/MODEL_CARD -o MODEL_CARD.txt
+          grep -q 'rdh base model' MODEL_CARD.txt
+      - name: Synthesize timed narration
+        run: |
+          mkdir -p output
+          cat > narrate.py <<'PY'
+          from piper import PiperVoice, SynthesisConfig
+          import wave, array, pathlib
+          v=PiperVoice.load('ru_RU-denis-medium.onnx')
+          lines=[
+          (0.35,'Чертежи, акты, документы.'),
+          (3.35,'Эн, пи, си. Всё в одном приложении.'),
+          (7.10,'Наведи камеру на документ. Проверь результат сканирования.'),
+          (14.25,'Сохрани несколько страниц в один файл.'),
+          (21.35,'Работай с чертежами.'),
+          (24.25,'Меняй порядок страниц.'),
+          (28.80,'Поворачивай страницы, как тебе удобно.'),
+          (33.80,'Удаляй всё лишнее.'),
+          (38.40,'Распознавай текст прямо на телефоне.'),
+          (43.00,'Переименовывай документы.'),
+          (46.20,'И делись готовым файлом.'),
+          (50.85,'Меньше бумажной работы.'),
+          (53.92,'Эн, пи, си. Надёжный простой сканер. Твои документы. Твои правила.')
+          ]
+          sr=22050
+          out=array.array('h',[0])*(sr*60)
+          for i,(t,words) in enumerate(lines):
+              p=f'line{i:02}.wav'
+              with wave.open(p,'wb') as w: v.synthesize_wav(words,w,syn_config=SynthesisConfig(length_scale=0.98,noise_scale=0.5,noise_w_scale=0.333))
+              with wave.open(p,'rb') as w:
+                  assert w.getframerate()==sr
+                  a=array.array('h',w.readframes(w.getnframes()))
+              st=round(t*sr)
+              limit=round((lines[i+1][0] if i+1<len(lines) else 60)*sr)
+              n=min(len(a),limit-st,len(out)-st)
+              out[st:st+n]=a[:n]
+              print(i,t,len(a)/sr,words)
+          with wave.open('output/NPS_Russian_voice.wav','wb') as w:
+              w.setnchannels(1);w.setsampwidth(2);w.setframerate(sr);w.writeframes(out.tobytes())
+          pathlib.Path('output/script.txt').write_text('\n'.join(f'{t:.2f} {s}' for t,s in lines),encoding='utf-8')
+          PY
+          python narrate.py
+          cp MODEL_CARD.txt output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NPS-Russian-voice
+          path: output/
+          retention-days: 7

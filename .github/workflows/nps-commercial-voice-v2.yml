@@ -1,0 +1,61 @@
+name: NPS commercial voice v2
+on:
+  push:
+    branches: [demo/nps-commercial-voice]
+    paths: ['.github/workflows/nps-commercial-voice-v2.yml']
+permissions:
+  contents: read
+jobs:
+  narration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU inference
+        run: |
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          curl -fL --retry 3 https://models.silero.ai/models/tts/ru/v5_cis_base_nostress.pt -o model.pt
+          curl -fsSL https://raw.githubusercontent.com/snakers4/silero-models/master/LICENSE_CIS -o LICENSE_CIS
+      - name: Synthesize natural phrasing with explicit stress
+        run: |
+          mkdir -p output
+          cat > render.py <<'PY'
+          import torch, wave, array, os
+          torch.set_num_threads(4)
+          model=torch.package.PackageImporter('model.pt').load_pickle('tts_models','model')
+          model.to(torch.device('cpu'))
+          print('speakers',model.speakers)
+          lines=[
+          (0.25,3.10,'Чертеж+и, +акты, докум+енты.'),
+          (3.25,6.85,'Эн-пи-с+и. Всё в одн+ом прилож+ении.'),
+          (7.10,13.85,'Пр+осто навед+и к+амеру на докум+ент и пров+ерь результ+ат.'),
+          (14.20,20.90,'Сохран+и все стран+ицы в од+ин файл.'),
+          (21.25,24.00,'Раб+отай с чертеж+ами.'),
+          (24.20,28.50,'Мен+яй пор+ядок стран+иц.'),
+          (28.75,33.45,'Повор+ачивай их, как теб+е уд+обно.'),
+          (33.75,38.05,'Удал+яй всё л+ишнее.'),
+          (38.35,42.70,'Распознав+ай текст пр+ямо на телеф+оне.'),
+          (42.95,45.90,'Переимен+овывай докум+енты.'),
+          (46.15,50.55,'И дел+ись гот+овым ф+айлом.'),
+          (50.80,53.80,'М+еньше бум+ажной раб+оты.'),
+          (54.00,59.90,'Эн-пи-с+и. Надёжный прост+ой ск+анер. Тво+и докум+енты. Тво+и пр+авила.')
+          ]
+          for speaker in ['ru_dmitriy','ru_anatoliy']:
+              if speaker not in model.speakers: continue
+              for i,(a,b,t) in enumerate(lines):
+                  audio=model.apply_tts(text=t,speaker=speaker,sample_rate=48000)
+                  audio=audio.detach().cpu().float().flatten()
+                  samples=(audio.clamp(-1,1)*32767).short().numpy().tobytes()
+                  with wave.open(f'output/{speaker}_{i:02}.wav','wb') as w:
+                      w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000);w.writeframes(samples)
+                  print(speaker,i,a,b,len(audio)/48000,flush=True)
+          PY
+          python render.py
+          cp LICENSE_CIS output/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NPS-voice-v2
+          path: output/
+          retention-days: 7

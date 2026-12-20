@@ -29,7 +29,7 @@ jobs:
           print('speakers',model.speakers)
           lines=[
           (0.25,3.10,'Чертеж+и, +акты, докум+енты.'),
-          (3.25,6.85,'Эн-пи-с+и. Всё в одн+ом прилож+ении.'),
+          (3.25,6.85,'Эн, пи, с+и. Всё в одн+ом прилож+ении.'),
           (7.10,13.85,'Пр+осто навед+и к+амеру на докум+ент и пров+ерь результ+ат.'),
           (14.20,20.90,'Сохран+и все стран+ицы в од+ин файл.'),
           (21.25,24.00,'Раб+отай с чертеж+ами.'),
@@ -40,16 +40,16 @@ jobs:
           (42.95,45.90,'Переимен+овывай докум+енты.'),
           (46.15,50.55,'И дел+ись гот+овым ф+айлом.'),
           (50.80,53.80,'М+еньше бум+ажной раб+оты.'),
-          (54.00,59.90,'Эн-пи-с+и. Надёжный прост+ой ск+анер. Тво+и докум+енты. Тво+и пр+авила.')
+          (54.00,59.90,'Эн, пи, с+и. Надёжный прост+ой ск+анер. Тво+и докум+енты. Тво+и пр+авила.')
           ]
-          for speaker in ['ru_dmitriy','ru_anatoliy']:
+          for speaker in ['ru_dmitriy','ru_alexandr']:
               if speaker not in model.speakers: continue
               for i,(a,b,t) in enumerate(lines):
                   audio=model.apply_tts(text=t,speaker=speaker,sample_rate=48000)
                   audio=audio.detach().cpu().float().flatten()
-                  samples=(audio.clamp(-1,1)*32767).short().numpy().tobytes()
+                  samples=(audio.clamp(-1,1)*32767).short().tolist()
                   with wave.open(f'output/{speaker}_{i:02}.wav','wb') as w:
-                      w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000);w.writeframes(samples)
+                      w.setnchannels(1);w.setsampwidth(2);w.setframerate(48000);w.writeframes(array.array('h',samples).tobytes())
                   print(speaker,i,a,b,len(audio)/48000,flush=True)
           PY
           python render.py

@@ -12,7 +12,7 @@ extension Tour {
         }
         func tap(_ key:String) {
             let button = item(key)
-            guard button.waitForExistence(timeout:8) else { print("missing " + key); return }
+            guard button.waitForExistence(timeout:30) else { print("missing " + key); return }
             print("NPS-TOUR \(Date().timeIntervalSince1970) " + key)
             button.tap()
             pause()
@@ -22,12 +22,15 @@ extension Tour {
             item(source).coordinate(withNormalizedOffset:center).press(forDuration:0.85,thenDragTo:item(target).coordinate(withNormalizedOffset:center),withVelocity:XCUIGestureVelocity(rawValue:120),thenHoldForDuration:0.4)
             pause()
         }
-        _ = item("document-Акт.pdf").waitForExistence(timeout:15)
         tap("open-camera")
-        pause(12)
-        if item("close-camera").exists { tap("close-camera") }
-        else { app.terminate(); app.launch(); pause(3) }
-        tap("document-Акт.pdf")
+        pause(8)
+        tap("Продолжить")
+        pause(8)
+        tap("Продолжить")
+        pause(8)
+        tap("Сохранить PDF")
+        pause(6)
+        guard item("page-3").waitForExistence(timeout:65) else { XCTFail("Three-page capture was not saved"); return }
         tap("page-2")
         move("page-2","page-1")
         tap("page-3")
@@ -39,17 +42,23 @@ extension Tour {
         tap("ocr")
         pause(12)
         tap("Закрыть")
-        tap("library-home")
-        app.coordinate(withNormalizedOffset:CGVector(dx:0.87,dy:0.36)).tap()
+        let rename = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Переименовать документ")).firstMatch
+        if rename.waitForExistence(timeout:3) { rename.tap() }
+        else { app.coordinate(withNormalizedOffset:CGVector(dx:0.49,dy:0.096)).tap() }
         pause()
-        tap("Переименовать")
         let field = app.textFields.firstMatch
-        if field.exists {
+        if field.waitForExistence(timeout:5) {
             field.tap()
-            field.typeText(" 17")
+            field.typeKey("a", modifierFlags: .command)
+            pause(0.6)
+            field.typeKey("v", modifierFlags: .command)
+            pause()
+            print("NPS-TOUR \(Date().timeIntervalSince1970) new name \(field.value ?? "-")")
             tap("Сохранить")
         }
         pause(3)
+        tap("library-home")
+        pause(2)
         tap("Отправить")
         pause(7)
     }

@@ -46,6 +46,10 @@ jobs:
           kill -INT "$PID"
           wait "$PID"
           xcrun simctl io "$ID" screenshot Capture/last.png
+          if [[ "$SCENE" == "testFieldReport" ]]; then
+            DATA=$(xcrun simctl get_app_container "$ID" com.haker112233.npsscanner data)
+            find "$DATA/Documents" -maxdepth 1 -iname '*.pdf' -exec cp {} Capture/ \;
+          fi
           ls -lh Capture
           exit "$status"
       - uses: actions/upload-artifact@v4

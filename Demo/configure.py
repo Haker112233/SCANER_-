@@ -56,14 +56,17 @@ def replace_once(source, old, new):
     assert source.count(old) == 1, old
     return source.replace(old,new)
 code = s.read_text()
-code = replace_once(code, 'Preview(session: camera.session)', 'Image(uiImage: sampleCapture).resizable()')
+code = replace_once(code, 'Preview(session: camera.session)', 'Image(uiImage: fixture(pages.count)).resizable()')
 code = replace_once(code, '.overlay { Label("Симулятор · без камеры", systemImage: "camera.fill").foregroundStyle(.secondary) }', '.overlay { CameraGuide(guide: camera.guide, auto: camera.auto) }')
 code = replace_once(code, 'if CommandLine.arguments.contains("--field-report") { seedReport() }',
-    'if CommandLine.arguments.contains("--field-report") { UserDefaults.standard.set(false, forKey:"batchCapture"); seedReport() }')
+    'if CommandLine.arguments.contains("--field-report") { UserDefaults.standard.set(false, forKey:"batchCapture"); UIPasteboard.general.string = "Акт 17" }')
 code = replace_once(code, 'func start(requireNewPage: Bool = false) {','''func start(requireNewPage: Bool = false) {
         DispatchQueue.main.asyncAfter(deadline: .now()+1.0) {
+            let sampleCapture = fixture(draftPages().count)
             guard let cg = sampleCapture.cgImage else { return }
             self.queue.async {
+                self.lifecycle &+= 1
+                let token = self.lifecycle
                 self.awaitingNextPage = false
                 self.busy = false
                 self.resetTracking()
@@ -72,7 +75,7 @@ code = replace_once(code, 'func start(requireNewPage: Bool = false) {','''func s
                 print("NPS simulator fixture", points as Any)
                 for step in 0...48 {
                     self.queue.asyncAfter(deadline:.now()+Double(step)*0.115) {
-                        guard !self.busy, !self.awaitingNextPage else { return }
+                        guard self.lifecycle == token, !self.busy, !self.awaitingNextPage else { return }
                         self.simulateDetection(points)
                     }
                 }
@@ -90,5 +93,5 @@ code = replace_once(code, '''guard focusedForAnchor, inside, now - since >= hold
               !device.isAdjustingFocus, !device.isAdjustingExposure else { return }
         capture()''', '''guard focusedForAnchor, inside, now - since >= hold else { return }
         awaitingNextPage = true
-        DispatchQueue.main.async { self.onPhoto?(sampleCapture, false) }''')
-s.write_text(code+'\nlet samplePlan = '+photo('sheet.jpg')+'\nlet sampleCapture = '+photo('optical.jpg')+'\n')
+        DispatchQueue.main.async { self.onPhoto?(fixture(draftPages().count), false) }''')
+s.write_text(code+'\nlet samplePlan = '+photo('sheet.jpg')+'\nlet sampleInputs = ['+','.join(photo(fn) for fn in ('optical.jpg','act.jpg','draft.jpg'))+']\nfunc fixture(_ index:Int) -> UIImage { sampleInputs[min(index, sampleInputs.count - 1)] }\n')

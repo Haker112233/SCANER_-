@@ -45,7 +45,7 @@ extension Tour {
         move("page-2","page-1")
         tap("page-3")
         tap("pdf-rotate.right")
-        tap("pdf-rotate.left")
+        pause(0.9)
         move("page-3","page-bin")
         tap("Да")
         tap("page-1")
@@ -62,6 +62,10 @@ extension Tour {
             field.tap()
             field.typeKey("a", modifierFlags: .command)
             pause(0.6)
+            for label in ["Continue", "Продолжить"] {
+                let intro = app.keyboards.buttons[label].firstMatch
+                if intro.exists && intro.isHittable { intro.tap(); pause(0.8); break }
+            }
             field.typeKey("v", modifierFlags: .command)
             pause()
             print("NPS-TOUR \(Date().timeIntervalSince1970) new name \(field.value ?? "-")")

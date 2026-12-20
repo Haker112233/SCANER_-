@@ -29,6 +29,12 @@ jobs:
           xcrun simctl bootstatus "$ID" -b > /tmp/boot.log &
           xcodebuild build-for-testing -project NPS.xcodeproj -scheme Tour -destination "id=$ID" -derivedDataPath /tmp/TourBuild -parallel-testing-enabled NO -quiet
           wait
+          # Match the system keyboard and share extension to the Russian UI.
+          xcrun simctl spawn "$ID" defaults write NSGlobalDomain AppleLanguages -array ru en
+          xcrun simctl spawn "$ID" defaults write NSGlobalDomain AppleLocale -string ru_RU
+          xcrun simctl shutdown "$ID"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" -b
           xcrun simctl status_bar "$ID" override --time 9:41 --batteryState charged --batteryLevel 100 || true
       - name: Record actual interactions
         env:

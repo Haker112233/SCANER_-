@@ -103,6 +103,19 @@ enum AppLanguage {
         "name.placeholder": ["Название", "Name", "Nombre", "Nom", "Name", "Nome", "Nome", "名称", "名前", "الاسم"],
         "no.results": ["Ничего не найдено", "No results", "Sin resultados", "Aucun résultat", "Keine Treffer", "Nessun risultato", "Nada encontrado", "无结果", "結果なし", "لا توجد نتائج"],
         "open": ["Открыть", "Open", "Abrir", "Ouvrir", "Öffnen", "Apri", "Abrir", "打开", "開く", "فتح"],
+        "clean.page": ["Очистка", "Cleanup", "Limpiar", "Nettoyer", "Bereinigen", "Pulisci", "Limpar", "清理", "クリーンアップ", "تنظيف"],
+        "qr.scan": ["QR-коды", "QR codes", "Códigos QR", "Codes QR", "QR-Codes", "Codici QR", "Códigos QR", "二维码", "QRコード", "رموز QR"],
+        "qr.none": ["QR-коды не найдены на текущей странице.", "No QR codes found on this page.", "No se encontraron códigos QR.", "Aucun code QR trouvé.", "Keine QR-Codes gefunden.", "Nessun codice QR trovato.", "Nenhum código QR encontrado.", "当前页未找到二维码。", "このページにQRコードがありません。", "لم يتم العثور على رموز QR."],
+        "qr.fail": ["Не удалось распознать QR-коды.", "Could not read QR codes.", "No se pudieron leer los códigos QR.", "Impossible de lire les codes QR.", "QR-Codes konnten nicht gelesen werden.", "Impossibile leggere i codici QR.", "Não foi possível ler os códigos QR.", "无法读取二维码。", "QRコードを読み取れませんでした。", "تعذّرت قراءة رموز QR."],
+        "book.spread": ["Разворот книги: две страницы", "Book spread: two pages", "Libro: dos páginas", "Livre : deux pages", "Buch: zwei Seiten", "Libro: due pagine", "Livro: duas páginas", "书籍：双页", "本：見開き2ページ", "كتاب: صفحتان"],
+        "book.spread.note": ["В режиме «Книга» снимайте весь разворот, расположив корешок вертикально по центру. Границы каждой страницы можно исправить.", "In Book mode, capture the entire spread with the spine vertical and centered. Adjust each page’s borders afterward.", "En modo Libro, centra el lomo verticalmente y ajusta los bordes después.", "En mode Livre, centrez la reliure verticalement puis ajustez les bords.", "Im Buchmodus den Falz vertikal zentrieren; Ränder danach anpassen.", "In modalità Libro, centra il dorso in verticale e regola i bordi.", "No modo Livro, centralize a lombada na vertical e ajuste as bordas.", "书籍模式下将书脊垂直居中拍摄，之后可调整每页边缘。", "本モードで背を縦に中央へ配置し、撮影後に各ページの枠を調整します。", "في وضع الكتاب اجعل الكعب عمودياً في الوسط ثم اضبط حدود الصفحتين."],
+        "clean.adaptive": ["Подбирать цвет бумаги", "Match paper color", "Igualar color del papel", "Adapter la couleur du papier", "Papierfarbe anpassen", "Adatta colore carta", "Combinar cor do papel", "匹配纸张颜色", "用紙の色に合わせる", "مطابقة لون الورق"],
+        "clean.brush": ["Кисть", "Brush", "Pincel", "Pinceau", "Pinsel", "Pennello", "Pincel", "画笔", "ブラシ", "فرشاة"],
+        "clean.undo": ["Отменить", "Undo", "Deshacer", "Annuler", "Rückgängig", "Annulla", "Desfazer", "撤销", "元に戻す", "تراجع"],
+        "adjust.image": ["Настроить", "Adjust", "Ajustar", "Ajuster", "Anpassen", "Regola", "Ajustar", "调整", "調整", "ضبط"],
+        "adjust.brightness": ["Яркость", "Brightness", "Brillo", "Luminosité", "Helligkeit", "Luminosità", "Brilho", "亮度", "明るさ", "السطوع"],
+        "adjust.contrast": ["Контраст", "Contrast", "Contraste", "Contraste", "Kontrast", "Contrasto", "Contraste", "对比度", "コントラスト", "التباين"],
+        "adjust.reset": ["Сбросить", "Reset", "Restablecer", "Réinitialiser", "Zurücksetzen", "Ripristina", "Redefinir", "重置", "リセット", "إعادة ضبط"],
         "original": ["Оригинал", "Original", "Original", "Original", "Original", "Originale", "Original", "原图", "オリジナル", "الأصل"],
         "page": ["Страница", "Page", "Página", "Page", "Seite", "Pagina", "Página", "页", "ページ", "صفحة"],
         "page.count": ["Страница %d", "Page %d", "Página %d", "Page %d", "Seite %d", "Pagina %d", "Página %d", "第 %d 页", "%dページ", "صفحة %d"],
@@ -124,6 +137,7 @@ enum AppLanguage {
         "save": ["Сохранить", "Save", "Guardar", "Enregistrer", "Speichern", "Salva", "Salvar", "保存", "保存", "حفظ"],
         "save.changes.failed": ["Не получилось сохранить изменения", "Could not save changes", "No se guardaron los cambios", "Modifications non enregistrées", "Änderungen nicht gespeichert", "Modifiche non salvate", "Alterações não salvas", "无法保存更改", "変更を保存できません", "تعذّر حفظ التغييرات"],
         "save.failed": ["Не получилось сохранить PDF", "Could not save PDF", "No se pudo guardar el PDF", "Échec de l’enregistrement", "PDF nicht gespeichert", "PDF non salvato", "Falha ao salvar PDF", "无法保存 PDF", "PDFを保存できません", "تعذّر حفظ PDF"],
+        "review.save": ["Просмотр", "Review", "Revisar", "Aperçu", "Prüfen", "Rivedi", "Revisar", "预览", "確認", "مراجعة"],
         "save.pdf": ["Сохранить PDF", "Save PDF", "Guardar PDF", "Enregistrer PDF", "PDF speichern", "Salva PDF", "Salvar PDF", "保存 PDF", "PDFを保存", "حفظ PDF"],
         "scan": ["Скан", "Scan", "Escanear", "Scanner", "Scannen", "Scansiona", "Digitalizar", "扫描", "スキャン", "مسح"],
         "search": ["Название или текст", "Name or text", "Nombre o texto", "Nom ou texte", "Name oder Text", "Nome o testo", "Nome ou texto", "名称或文字", "名前または本文", "الاسم أو النص"],
@@ -168,6 +182,22 @@ enum AppLanguage {
         "add.fail.n": ["Не удалось добавить фото: %d", "Photos not added: %d", "Fotos no añadidas: %d", "Photos non ajoutées : %d", "Nicht hinzugefügt: %d", "Foto non aggiunte: %d", "Fotos não adicionadas: %d", "未添加照片数：%d", "追加できない写真：%d", "صور لم تُضف: %d"],
         "ocr.partial": ["⚠️ Не распознано страниц: %d", "⚠️ Pages not recognized: %d", "⚠️ Páginas sin reconocer: %d", "⚠️ Pages non reconnues : %d", "⚠️ Nicht erkannt: %d", "⚠️ Pagine non riconosciute: %d", "⚠️ Páginas não reconhecidas: %d", "⚠️ 未识别页数：%d", "⚠️ 認識できないページ：%d", "⚠️ صفحات لم تُقرأ: %d"],
         "ocr.fail": ["Не получилось распознать текст.", "Text recognition failed.", "No se pudo reconocer el texto.", "Échec de la reconnaissance.", "Texterkennung fehlgeschlagen.", "Riconoscimento non riuscito.", "Falha no reconhecimento.", "文字识别失败。", "文字を認識できません。", "تعذّر التعرّف على النص."],
+        "folder.all": ["Все папки", "All folders", "Todas las carpetas", "Tous les dossiers", "Alle Ordner", "Tutte le cartelle", "Todas as pastas", "所有文件夹", "すべてのフォルダ", "كل المجلدات"],
+        "folder.none": ["Без папки", "No folder", "Sin carpeta", "Sans dossier", "Ohne Ordner", "Nessuna cartella", "Sem pasta", "无文件夹", "フォルダなし", "بلا مجلد"],
+        "folder.new": ["Создать папку", "New folder", "Nueva carpeta", "Nouveau dossier", "Neuer Ordner", "Nuova cartella", "Nova pasta", "新建文件夹", "新規フォルダ", "مجلد جديد"],
+        "folder.move": ["Переместить в папку", "Move to folder", "Mover a carpeta", "Déplacer vers un dossier", "In Ordner verschieben", "Sposta nella cartella", "Mover para pasta", "移至文件夹", "フォルダに移動", "نقل إلى مجلد"],
+        "folder.remove": ["Удалить папку", "Remove folder", "Eliminar carpeta", "Supprimer le dossier", "Ordner löschen", "Elimina cartella", "Excluir pasta", "删除文件夹", "フォルダを削除", "حذف المجلد"],
+        "folder.remove.note": ["Документы останутся в библиотеке без папки.", "Documents will remain in the library without a folder.", "Los documentos permanecerán en la biblioteca.", "Les documents restent dans la bibliothèque.", "Dokumente bleiben in der Bibliothek.", "I documenti restano nella raccolta.", "Os documentos permanecem na biblioteca.", "文档将保留在资料库中。", "書類はライブラリに残ります。", "تبقى المستندات في المكتبة."],
+        "library.auto.name": ["Автоназвание по тексту PDF", "Name scans from PDF text", "Nombrar escaneos por texto", "Nommer les scans selon le texte", "Scans nach PDF-Text benennen", "Nomina scansioni dal testo", "Nomear digitalizações pelo texto", "根据 PDF 文本命名", "PDFテキストで自動命名", "تسمية المسح حسب النص"],
+        "library.auto.name.note": ["Использует первую подходящую строку распознанного текста в имени файла. Может включать личные данные.", "Uses the first suitable recognized line in the filename. May include personal data.", "Usa una línea reconocida en el nombre; puede incluir datos personales.", "Utilise une ligne reconnue dans le nom ; peut contenir des données personnelles.", "Nutzt eine erkannte Textzeile; kann persönliche Daten enthalten.", "Usa una riga riconosciuta; può includere dati personali.", "Usa uma linha reconhecida; pode incluir dados pessoais.", "使用识别出的文本行命名，可能包含个人信息。", "認識した行をファイル名に使用します。個人情報を含む場合があります。", "يستخدم سطراً من النص وقد يتضمن بيانات شخصية."],
+        "pdf.protect": ["Защитить PDF паролем", "Password-protect PDF", "Proteger PDF con contraseña", "Protéger le PDF par mot de passe", "PDF mit Passwort schützen", "Proteggi PDF con password", "Proteger PDF com senha", "PDF 密码保护", "PDFをパスワード保護", "حماية PDF بكلمة مرور"],
+        "pdf.password": ["Пароль", "Password", "Contraseña", "Mot de passe", "Passwort", "Password", "Senha", "密码", "パスワード", "كلمة المرور"],
+        "pdf.confirm.password": ["Повторите пароль", "Confirm password", "Confirmar contraseña", "Confirmer le mot de passe", "Passwort bestätigen", "Conferma password", "Confirmar senha", "确认密码", "パスワードを確認", "تأكيد كلمة المرور"],
+        "pdf.protect.note": ["Будет создана отдельная защищённая копия. Оригинал не изменится. Сохраните пароль: приложение его не хранит.", "A separate protected copy will be created. The original is unchanged. Keep your password; the app does not store it.", "Se creará una copia protegida. El original no cambia. Guarda la contraseña.", "Une copie protégée sera créée. L’original reste intact. Conservez le mot de passe.", "Eine geschützte Kopie wird erstellt. Das Original bleibt unverändert. Passwort aufbewahren.", "Verrà creata una copia protetta. L’originale resta intatto. Conserva la password.", "Uma cópia protegida será criada. O original não muda. Guarde a senha.", "将创建受保护的副本，原件不变。请保管密码。", "保護されたコピーを作成します。原本は変更されません。パスワードは保管してください。", "سيتم إنشاء نسخة محمية دون تغيير الأصل. احتفظ بكلمة المرور."],
+        "pdf.protect.fail": ["Не удалось создать или сохранить защищённую копию.", "Could not create or save the protected copy.", "No se pudo crear o guardar la copia protegida.", "Impossible de créer ou enregistrer la copie protégée.", "Geschützte Kopie konnte nicht erstellt oder gespeichert werden.", "Impossibile creare o salvare la copia protetta.", "Não foi possível criar ou salvar a cópia protegida.", "无法创建或保存受保护的副本。", "保護されたコピーを作成または保存できませんでした。", "تعذّر إنشاء النسخة المحمية أو حفظها."],
+        "ocr.edit.note": ["Исправления сохраняются только при экспорте текста; исходный PDF не меняется.", "Edits apply to the exported text only; the original PDF is unchanged.", "Los cambios solo afectan al texto exportado; el PDF original no cambia.", "Les modifications concernent uniquement le texte exporté ; le PDF original reste intact.", "Änderungen gelten nur für den Textexport; das Original-PDF bleibt unverändert.", "Le modifiche riguardano solo il testo esportato; il PDF originale resta invariato.", "As alterações afetam apenas o texto exportado; o PDF original não muda.", "修改仅应用于导出的文本，原始 PDF 不变。", "編集は書き出すテキストにのみ反映され、元のPDFは変更されません。", "تُطبّق التعديلات على النص المصدّر فقط ولا يتغيّر ملف PDF الأصلي."],
+        "ocr.export.txt": ["Сохранить TXT", "Save TXT", "Guardar TXT", "Enregistrer TXT", "TXT speichern", "Salva TXT", "Salvar TXT", "保存 TXT", "TXTを保存", "حفظ TXT"],
+        "ocr.export.fail": ["Не удалось сохранить текст.", "Could not save text.", "No se pudo guardar el texto.", "Impossible d’enregistrer le texte.", "Text konnte nicht gespeichert werden.", "Impossibile salvare il testo.", "Não foi possível salvar o texto.", "无法保存文本。", "テキストを保存できません。", "تعذّر حفظ النص."],
         "ocr.none": ["Текст не найден.", "No text found.", "No se encontró texto.", "Aucun texte trouvé.", "Kein Text gefunden.", "Nessun testo trovato.", "Nenhum texto encontrado.", "未找到文字。", "文字がありません。", "لم يُعثر على نص."],
         "pick.two": ["Выберите минимум два PDF.", "Choose at least two PDFs.", "Elige al menos dos PDF.", "Choisissez au moins deux PDF.", "Mindestens zwei PDFs wählen.", "Scegli almeno due PDF.", "Escolha ao menos dois PDFs.", "请至少选择两个 PDF。", "PDFを2つ以上選んでください。", "اختر ملفين على الأقل."],
         "merged.ok": ["Объединённый PDF сохранён: %@", "Merged PDF saved: %@", "PDF unido guardado: %@", "PDF fusionné enregistré : %@", "Gespeichert: %@", "PDF unito salvato: %@", "PDF unido salvo: %@", "已保存：%@", "保存しました：%@", "تم الحفظ: %@"],
@@ -185,6 +215,20 @@ enum AppLanguage {
         "delete.page.center": ["Удалить эту страницу?", "Delete this page?", "¿Eliminar esta página?", "Supprimer cette page ?", "Diese Seite löschen?", "Eliminare questa pagina?", "Excluir esta página?", "删除此页面？", "このページを削除しますか？", "حذف هذه الصفحة؟"],
         "delete.file.center": ["Удалить этот файл?", "Delete this file?", "¿Eliminar este archivo?", "Supprimer ce fichier ?", "Diese Datei löschen?", "Eliminare questo file?", "Excluir este arquivo?", "删除此文件？", "このファイルを削除しますか？", "حذف هذا الملف؟"],
         "delete.draft.center": ["Удалить все снятые страницы?", "Delete all captured pages?", "¿Eliminar todas las páginas capturadas?", "Supprimer toutes les pages capturées ?", "Alle aufgenommenen Seiten löschen?", "Eliminare tutte le pagine acquisite?", "Excluir todas as páginas capturadas?", "删除所有已拍摄页面？", "撮影したページをすべて削除しますか？", "حذف جميع الصفحات الملتقطة؟"],
+        "scan.batch": ["Серия", "Batch", "Lote", "Série", "Stapel", "Serie", "Lote", "连续扫描", "連続スキャン", "دفعة"],
+        "scan.single": ["По одной", "Single", "Una página", "Une page", "Einzeln", "Singola", "Uma página", "单页", "単ページ", "صفحة واحدة"],
+        "scan.receipt": ["Чек", "Receipt", "Recibo", "Reçu", "Beleg", "Ricevuta", "Recibo", "收据", "領収書", "إيصال"],
+        "scan.card": ["Визитка", "Business card", "Tarjeta", "Carte de visite", "Visitenkarte", "Biglietto", "Cartão", "名片", "名刺", "بطاقة عمل"],
+        "id.pair.title": ["Две стороны удостоверения", "Two sides of ID", "Dos lados de identificación", "Recto verso de la pièce", "Zwei Ausweisseiten", "Due lati del documento", "Dois lados do documento", "证件正反面", "身分証の両面", "وجها الهوية"],
+        "id.pair.one": ["На одном листе A4", "On one A4 sheet", "En una hoja A4", "Sur une feuille A4", "Auf einem A4-Blatt", "Su un foglio A4", "Em uma folha A4", "合并到一张 A4", "A4一枚にまとめる", "على ورقة A4 واحدة"],
+        "id.pair.separate": ["На отдельных страницах", "On separate pages", "En páginas separadas", "Sur des pages séparées", "Auf getrennten Seiten", "Su pagine separate", "Em páginas separadas", "分别保存两页", "別々のページ", "في صفحات منفصلة"],
+        "id.pair.note": ["Первая сторона сверху, вторая снизу. Обе сохраняются без растягивания. Проверьте порядок страниц.", "First side above, second below. Both keep their proportions. Check page order.", "Primera cara arriba, segunda abajo, sin deformación.", "Première face en haut, seconde en bas, sans déformation.", "Erste Seite oben, zweite unten, ohne Verzerrung.", "Primo lato sopra, secondo sotto, senza deformazioni.", "Primeiro lado acima, segundo abaixo, sem distorção.", "第一面在上，第二面在下，保持比例。", "上に表面、下に裏面。縦横比を維持します。", "الوجه الأول أعلى والثاني أسفل مع الحفاظ على النسب."],
+        "scan.id": ["Удостоверение", "ID card", "Identificación", "Identité", "Ausweis", "Identità", "Identidade", "证件", "身分証", "هوية"],
+        "scan.board": ["Доска", "Whiteboard", "Pizarra", "Tableau", "Whiteboard", "Lavagna", "Quadro", "白板", "ホワイトボード", "سبورة"],
+        "library.all": ["Все", "All", "Todos", "Tous", "Alle", "Tutti", "Todos", "全部", "すべて", "الكل"],
+        "library.recent": ["Недавние", "Recent", "Recientes", "Récents", "Zuletzt", "Recenti", "Recentes", "最近", "最近", "الأخيرة"],
+        "library.favorites": ["Избранное", "Favorites", "Favoritos", "Favoris", "Favoriten", "Preferiti", "Favoritos", "收藏", "お気に入り", "المفضلة"],
+        "library.empty": ["Нет документов", "No documents", "Sin documentos", "Aucun document", "Keine Dokumente", "Nessun documento", "Sem documentos", "无文档", "書類なし", "لا مستندات"],
         "scan.hq": ["Высококачественное сканирование", "High-quality scanning", "Escaneo de alta calidad", "Numérisation haute qualité", "Hochwertiger Scan", "Scansione di alta qualità", "Digitalização de alta qualidade", "高质量扫描", "高画質スキャン", "مسح ضوئي عالي الجودة"],
         "scan.mode": ["Режим сканирования", "Scan mode", "Modo de escaneo", "Mode de numérisation", "Scanmodus", "Modalità scansione", "Modo de digitalização", "扫描模式", "スキャンモード", "وضع المسح"],
         "scan.mode.drag": ["Проведи по шкале или нажми на режим", "Drag the dial or tap a mode", "Desliza la escala o toca un modo", "Faites glisser la molette ou touchez un mode", "Skala ziehen oder Modus antippen", "Scorri la ghiera o tocca una modalità", "Arraste o seletor ou toque no modo", "滑动刻度或轻点模式", "ダイヤルを動かすかモードをタップ", "اسحب القرص أو اضغط على الوضع"],
@@ -254,6 +298,26 @@ func freeURL(_ name: String) -> URL {
     return url
 }
 
+func autoNamedScan(_ original: URL) -> URL {
+    guard UserDefaults.standard.bool(forKey: "autoNameScans"),
+          let document = PDFDocument(url: original),
+          let text = document.page(at: 0)?.string else { return original }
+    let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: "/\\:*?\"<>|"))
+    for line in text.components(separatedBy: .newlines).prefix(20) {
+        let clean = line.components(separatedBy: invalid).joined(separator: " ")
+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+        guard clean.count >= 4, clean.rangeOfCharacter(from: .letters) != nil else { continue }
+        let name = String(clean.prefix(55))
+        let destination = freeURL(name)
+        do {
+            try FileManager.default.moveItem(at: original, to: destination)
+            return destination
+        } catch { return original }
+    }
+    return original
+}
+
 func stamp() -> String {
     let f = DateFormatter()
     f.locale = Locale(identifier: "en_US_POSIX")
@@ -270,15 +334,23 @@ func fileDate(_ url: URL, _ key: URLResourceKey) -> Date {
 enum PDFFileBuilder {
     static let pageRect = CGRect(x: 0, y: 0, width: 595.2, height: 841.8) // A4, points
 
-    static func draw(_ cgImage: CGImage, in context: UIGraphicsPDFRendererContext) {
+    static var searchableOnSave: Bool {
+        (UserDefaults.standard.object(forKey: "searchablePDFOnSave") as? Bool) ?? true
+    }
+
+    static func draw(_ cgImage: CGImage, in context: UIGraphicsPDFRendererContext, searchable: Bool = false) {
         context.beginPage()
         let source = CGSize(width: cgImage.width, height: cgImage.height)
         let scale = min(pageRect.width / source.width, pageRect.height / source.height)
         let size = CGSize(width: source.width * scale, height: source.height * scale)
-        UIImage(cgImage: cgImage).draw(in: CGRect(x: (pageRect.width - size.width) / 2,
-                                                  y: (pageRect.height - size.height) / 2,
-                                                  width: size.width, height: size.height))
-        // Fast scan path: OCR is explicitly requested later in the PDF editor.
+        let imageRect = CGRect(x: (pageRect.width - size.width) / 2,
+                               y: (pageRect.height - size.height) / 2,
+                               width: size.width, height: size.height)
+        UIImage(cgImage: cgImage).draw(in: imageRect)
+        // OCR runs during PDF export, never during live capture.
+        if searchable {
+            addTextLayer(cgImage, in: imageRect, context: context.cgContext)
+        }
 
     }
 
@@ -315,6 +387,52 @@ enum PDFFileBuilder {
         return lines.joined(separator: "\n")
     }
 
+    // A two-sided ID is an explicit export choice, never an automatic
+    // destructive transformation of a normal multi-page scan.
+    static func writeIDPair(imageURLs: [URL], to destination: URL, searchable: Bool) throws -> Int {
+        guard imageURLs.count == 2 else { return 0 }
+        let temporary = destination.deletingLastPathComponent()
+            .appendingPathComponent(".scanpro-id-\(UUID().uuidString).pdf")
+        let margin: CGFloat = 42
+        let gap: CGFloat = 28
+        let slotHeight = (pageRect.height - 2 * margin - gap) / 2
+        var written = 0
+        do {
+            try UIGraphicsPDFRenderer(bounds: pageRect).writePDF(to: temporary) { context in
+                context.beginPage()
+                for (index, url) in imageURLs.enumerated() {
+                    autoreleasepool {
+                        guard let provider = CGDataProvider(url: url as CFURL),
+                              let image = CGImage(jpegDataProviderSource: provider, decode: nil,
+                                                  shouldInterpolate: true, intent: .defaultIntent) else { return }
+                        let slot = CGRect(x: margin, y: margin + CGFloat(index) * (slotHeight + gap),
+                                          width: pageRect.width - 2 * margin, height: slotHeight)
+                        let scale = min(slot.width / CGFloat(image.width), slot.height / CGFloat(image.height))
+                        let size = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
+                        let rect = CGRect(x: slot.midX - size.width / 2, y: slot.midY - size.height / 2,
+                                          width: size.width, height: size.height)
+                        UIImage(cgImage: image).draw(in: rect)
+                        if searchable { addTextLayer(image, in: rect, context: context.cgContext) }
+                        written += 1
+                    }
+                }
+            }
+            guard written == 2, let pdf = PDFDocument(url: temporary), pdf.pageCount == 1 else {
+                try? FileManager.default.removeItem(at: temporary)
+                return 0
+            }
+            if FileManager.default.fileExists(atPath: destination.path) {
+                _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
+            } else {
+                try FileManager.default.moveItem(at: temporary, to: destination)
+            }
+            return written
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+
     /// Одна страница A4 из фото (для добавления в готовый PDF).
     static func pageData(_ image: UIImage) -> Data? {
         guard let cgImage = image.cgImage else { return nil }
@@ -322,7 +440,7 @@ enum PDFFileBuilder {
     }
 
     @discardableResult
-    static func write(imageURLs: [URL], to destination: URL, progress: ((Int) -> Void)? = nil) throws -> Int {
+    static func write(imageURLs: [URL], to destination: URL, searchable: Bool = false, progress: ((Int) -> Void)? = nil) throws -> Int {
         let temporary = destination.deletingLastPathComponent()
             .appendingPathComponent(".scanpro-\(UUID().uuidString).pdf")
         let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
@@ -336,7 +454,7 @@ enum PDFFileBuilder {
                         guard let provider = CGDataProvider(url: imageURL as CFURL),
                               let cgImage = CGImage(jpegDataProviderSource: provider, decode: nil,
                                                     shouldInterpolate: true, intent: .defaultIntent) else { return }
-                        draw(cgImage, in: context)
+                        draw(cgImage, in: context, searchable: searchable)
                         written += 1
                         progress?(written)
                     }
@@ -366,7 +484,28 @@ func corners(_ r: VNRectangleObservation) -> [CGPoint] {
 
 /// Берём только лист, который накрывает центр кадра. Всё, что висит или лежит сбоку, игнорируем.
 func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGPoint]? {
-    func atCenter(_ points: [CGPoint]) -> Bool {
+    func polygonArea(_ points: [CGPoint]) -> CGFloat {
+        guard points.count == 4 else { return 0 }
+        var sum: CGFloat = 0
+        for i in 0..<4 {
+            let a = points[i], b = points[(i + 1) % 4]
+            sum += a.x * b.y - b.x * a.y
+        }
+        return abs(sum) * 0.5
+    }
+    func validCentered(_ points: [CGPoint]) -> Bool {
+        guard points.count == 4, points.allSatisfy({
+            $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y)
+        }), polygonArea(points) >= 0.035 else { return false }
+        var sign: CGFloat = 0
+        for i in 0..<4 {
+            let a = points[i], b = points[(i + 1) % 4], c = points[(i + 2) % 4]
+            guard hypot(b.x - a.x, b.y - a.y) >= 0.06 else { return false }
+            let cross = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)
+            guard abs(cross) > 0.0005 else { return false }
+            if i == 0 { sign = cross }
+            else if sign * cross <= 0 { return false }
+        }
         var path = Path()
         path.addLines(points)
         path.closeSubpath()
@@ -377,7 +516,7 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
     // Под углом confidence часто ниже — даём сегментации больше шансов (она точнее прямоугольников).
     if let found = segmentation.results?.first, found.confidence > max(0.25, confidence - 0.15) {
         let points = corners(found)
-        if atCenter(points) { return points }
+        if validCentered(points) { return points }
     }
     // нейросеть выбрала не тот лист: ищем все прямоугольники и берём тот, что в центре
     // При сильном угле углы сильно отклоняются от 90° — tolerance до максимума 45°.
@@ -389,16 +528,19 @@ func centerDocument(_ handler: VNImageRequestHandler, confidence: Float) -> [CGP
     rectangles.quadratureTolerance = 45
     rectangles.minimumConfidence = 0.25
     try? handler.perform([rectangles])
-    func area(_ r: VNRectangleObservation) -> CGFloat { r.boundingBox.width * r.boundingBox.height }
+    func score(_ r: VNRectangleObservation) -> CGFloat {
+        polygonArea(corners(r)) * (0.5 + 0.5 * CGFloat(r.confidence))
+    }
     return (rectangles.results ?? [])
-        .filter { atCenter(corners($0)) && area($0) < 0.95 }
-        .max { area($0) < area($1) }
+        .filter { validCentered(corners($0)) && polygonArea(corners($0)) < 0.97 }
+        .max { score($0) < score($1) }
         .map { corners($0) }
 }
 
 /// Режим «Книга»: ищем тень корешка внутри рамки и обрезаем по ней, оставляя страницу в центре кадра.
 /// side: сторона, где оказался корешок (1 правая, 3 левая), nil — корешок не найден.
-func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: Int?) {
+func detectedGutter(_ quad: [CGPoint], in cg: CGImage, centered: Bool = false) -> (top: CGPoint, bottom: CGPoint)? {
+    guard quad.count == 4, cg.width > 0, cg.height > 0 else { return nil }
     let width = 600, height = max(1, 600 * cg.height / max(1, cg.width))
     var gray = [UInt8](repeating: 0, count: width * height)
     gray.withUnsafeMutableBytes { buffer in
@@ -436,10 +578,11 @@ func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: 
             smooth[r * columns + c] = brightest
         }
     }
-    var bestScore = 10 // минимальный провал яркости, иначе это не корешок
+    var bestScore = centered ? 18 : 10 // Require stronger evidence for automatic spread splitting.
     var best: (top: CGFloat, bottom: CGFloat)?
     var dips = [Int](repeating: 0, count: rows)
-    for c in 24..<276 {
+    let candidateColumns = centered ? 105..<195 : 24..<276
+    for c in candidateColumns {
         for slant in stride(from: -18, through: 18, by: 2) {
             for r in 0..<rows {
                 let shift: Double = Double(slant) * (Double(r) / Double(rows - 1) - 0.5)
@@ -457,11 +600,17 @@ func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: 
             }
         }
     }
-    guard let line = best else { return (quad, nil) }
+    guard let line = best else { return nil }
     let top = lerp(quad[0], quad[1], min(1, max(0, line.top)))
     let bottom = lerp(quad[3], quad[2], min(1, max(0, line.bottom)))
-    let t = abs(bottom.y - top.y) > 0.001 ? (0.5 - top.y) / (bottom.y - top.y) : 0.5
-    let gutterX = lerp(top, bottom, min(1, max(0, t))).x
+    return (top, bottom)
+}
+
+func trimAtGutter(_ quad: [CGPoint], in cg: CGImage) -> (quad: [CGPoint], side: Int?) {
+    guard let gutter = detectedGutter(quad, in: cg) else { return (quad, nil) }
+    let top = gutter.top, bottom = gutter.bottom
+    let t = abs(bottom.y - top.y) > 0.001 ? min(1, max(0, (0.5 - top.y) / (bottom.y - top.y))) : 0.5
+    let gutterX = top.x + (bottom.x - top.x) * t
     if gutterX > 0.5 { return ([quad[0], top, bottom, quad[3]], 1) }
     return ([top, quad[1], quad[2], bottom], 3)
 }
@@ -546,6 +695,39 @@ func upright(_ img: UIImage) -> UIImage {
     return UIGraphicsImageRenderer(size: size, format: format).image { _ in img.draw(in: CGRect(origin: .zero, size: size)) }
 }
 
+// Estimate slowly varying paper illumination at low resolution, then correct the
+// full-resolution scan without blurring letters or colored stamps.
+private enum PaperIllumination {
+    static let kernel = CIColorKernel(source: """
+        kernel vec4 normalizePaper(__sample pixel, __sample paper) {
+            float white = dot(paper.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float gain = clamp(0.94 / max(white, 0.30), 1.0, 1.8);
+            float strength = smoothstep(0.27, 0.55, white);
+            vec3 rgb = mix(pixel.rgb, min(pixel.rgb * gain, vec3(1.0)), strength * 0.82);
+            return vec4(rgb, pixel.a);
+        }
+        """)
+
+    static func correct(_ input: CIImage) -> CIImage {
+        let bounds = input.extent
+        guard bounds.width > 8, bounds.height > 8, let kernel else { return input }
+        let factor = min(1, 480 / max(bounds.width, bounds.height))
+        let small = input
+            .transformed(by: CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
+            .transformed(by: CGAffineTransform(scaleX: factor, y: factor))
+        let smallBounds = small.extent
+        let paper = small.clampedToExtent()
+            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 6.0])
+            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: 10.0])
+            .cropped(to: smallBounds)
+            .transformed(by: CGAffineTransform(scaleX: 1 / factor, y: 1 / factor))
+            .transformed(by: CGAffineTransform(translationX: bounds.minX, y: bounds.minY))
+            .clampedToExtent()
+            .cropped(to: bounds)
+        return kernel.apply(extent: bounds, arguments: [input, paper]) ?? input
+    }
+}
+
 enum ScanFilter: Int, CaseIterable {
     case document, original, gray, blackWhite
 
@@ -559,6 +741,58 @@ enum ScanFilter: Int, CaseIterable {
     }
 }
 
+struct CleanupStroke: Codable, Equatable {
+    let points: [CGPoint]
+    let width: Double
+    var paperRGB: [Double]? = nil
+
+    var color: UIColor {
+        guard let rgb = paperRGB, rgb.count == 3 else { return .white }
+        return UIColor(red: CGFloat(rgb[0]), green: CGFloat(rgb[1]), blue: CGFloat(rgb[2]), alpha: 1)
+    }
+}
+
+// Sample bright nearby paper outside the brush footprint rather than painting
+// a conspicuous pure-white mark. This is a local color fill, not image inpainting.
+func cleanupPaperColor(_ image: UIImage, points: [CGPoint], width: Double) -> [Double]? {
+    guard let cg = image.cgImage, !points.isEmpty else { return nil }
+    let scale = min(1, 512.0 / Double(max(cg.width, cg.height)))
+    let w = max(1, Int(Double(cg.width) * scale))
+    let h = max(1, Int(Double(cg.height) * scale))
+    var pixels = [UInt8](repeating: 0, count: w * h * 4)
+    let rendered = pixels.withUnsafeMutableBytes { buffer -> Bool in
+        guard let ctx = CGContext(data: buffer.baseAddress, width: w, height: h,
+                                  bitsPerComponent: 8, bytesPerRow: w * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue) else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return true
+    }
+    guard rendered else { return nil }
+    let radius = max(3, width * Double(min(w, h)) * 0.8)
+    var samples: [(Double, Double, Double, Double)] = []
+    let step = max(1, points.count / 24)
+    for i in stride(from: 0, to: points.count, by: step) {
+        let p = points[i]
+        for ring in [1.0, 1.5] {
+            for k in 0..<12 {
+                let angle = Double(k) * .pi / 6
+                let x = Int(Double(p.x) * Double(w) + cos(angle) * radius * ring)
+                let y = Int(Double(p.y) * Double(h) + sin(angle) * radius * ring)
+                guard x >= 0, x < w, y >= 0, y < h else { continue }
+                let offset = (y * w + x) * 4
+                let r = Double(pixels[offset]) / 255, g = Double(pixels[offset + 1]) / 255, b = Double(pixels[offset + 2]) / 255
+                samples.append((r, g, b, 0.2126 * r + 0.7152 * g + 0.0722 * b))
+            }
+        }
+    }
+    guard !samples.isEmpty else { return nil }
+    samples.sort { $0.3 < $1.3 }
+    let paper = samples.dropFirst(samples.count * 3 / 4)
+    let n = Double(paper.count)
+    return [paper.reduce(0) { $0 + $1.0 } / n, paper.reduce(0) { $0 + $1.1 } / n, paper.reduce(0) { $0 + $1.2 } / n]
+}
+
 struct Page {
     var image: UIImage
     var quad: [CGPoint]
@@ -567,6 +801,9 @@ struct Page {
     var curved = UserDefaults.standard.bool(forKey: "book")
     var rectangularCrop = false
     var sharpen = true
+    var brightness: Double = 0
+    var contrast: Double = 1
+    var cleanupStrokes: [CleanupStroke] = []
     var highQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
     // изгиб краёв: верх, право, низ, лево (смещение середины от прямой)
     var bends = [CGPoint](repeating: .zero, count: 4)
@@ -586,7 +823,10 @@ struct Page {
         image = upright(source)
         var detected: [CGPoint]?
         if let cg = image.cgImage { detected = centerDocument(VNImageRequestHandler(cgImage: cg), confidence: 0.4) }
-        quad = detected ?? fullQuad
+        // A failed detection must never silently cut off the document margins.
+        // Keep the complete image; the user can adjust the crop manually.
+        quad = detected ?? [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0),
+                            CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
         if UserDefaults.standard.bool(forKey: "book") && detected != nil, let cg = image.cgImage {
             let trimmed = trimAtGutter(quad, in: cg)
             quad = trimmed.quad
@@ -760,8 +1000,41 @@ struct Page {
         }
     }
 
+    private func cleanedSource() -> UIImage {
+        guard !cleanupStrokes.isEmpty else { return image }
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return image }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            image.draw(in: CGRect(origin: .zero, size: size))
+            let context = renderer.cgContext
+            context.setLineCap(.round)
+            context.setLineJoin(.round)
+            for stroke in cleanupStrokes {
+                guard let first = stroke.points.first else { continue }
+                context.setStrokeColor(stroke.color.cgColor)
+                context.setFillColor(stroke.color.cgColor)
+                let width = CGFloat(stroke.width) * min(size.width, size.height)
+                let origin = CGPoint(x: first.x * size.width, y: first.y * size.height)
+                if stroke.points.count == 1 {
+                    context.fillEllipse(in: CGRect(x: origin.x - width / 2, y: origin.y - width / 2, width: width, height: width))
+                } else {
+                    context.setLineWidth(width)
+                    context.beginPath()
+                    context.move(to: origin)
+                    for point in stroke.points.dropFirst() {
+                        context.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                    }
+                    context.strokePath()
+                }
+            }
+        }
+    }
+
     func render() -> UIImage {
-        guard let cg = image.cgImage else { return image }
+        guard let cg = cleanedSource().cgImage else { return image }
         let input = CIImage(cgImage: cg)
         let w = input.extent.width, h = input.extent.height
         let p = quad.map { CGPoint(x: $0.x * w, y: (1 - $0.y) * h) }
@@ -771,9 +1044,20 @@ struct Page {
             let a = p[Page.edges[i].0], b = p[Page.edges[i].1]
             return hypot(b.x - a.x, b.y - a.y)
         }
-        let avgW = (edgeLens[0] + edgeLens[2]) / 2
-        let avgH = (edgeLens[1] + edgeLens[3]) / 2
-        let skew = max(avgW, avgH) / max(1, min(avgW, avgH)) // 1 = ровный, >1.3 — сильный угол
+        // Aspect ratio alone is not perspective distortion: a flat receipt is
+        // naturally long and should not receive excessive sharpening.
+        let widthSkew = max(edgeLens[0], edgeLens[2]) / max(1, min(edgeLens[0], edgeLens[2]))
+        let heightSkew = max(edgeLens[1], edgeLens[3]) / max(1, min(edgeLens[1], edgeLens[3]))
+        var angleSkew: CGFloat = 0
+        for i in 0..<4 {
+            let a = p[(i + 3) % 4], b = p[i], c = p[(i + 1) % 4]
+            let u = CGPoint(x: a.x - b.x, y: a.y - b.y)
+            let v = CGPoint(x: c.x - b.x, y: c.y - b.y)
+            let dot = abs(u.x * v.x + u.y * v.y)
+            let magnitude = max(1, hypot(u.x, u.y) * hypot(v.x, v.y))
+            angleSkew = max(angleSkew, min(1, dot / magnitude))
+        }
+        let skew = max(max(widthSkew, heightSkew), 1 + angleSkew)
 
         let fix = CIFilter.perspectiveCorrection()
         fix.inputImage = input
@@ -788,10 +1072,12 @@ struct Page {
             let size = outputSize(w, h)
             let scaled = corrected.transformed(by: CGAffineTransform(scaleX: size.width / corrected.extent.width,
                                                                      y: size.height / corrected.extent.height))
-            out = scaled.cropped(to: scaled.extent.insetBy(dx: 2, dy: 2).integral)
+            // Preserve the selected border rather than shaving pixels off every side.
+            out = scaled.cropped(to: scaled.extent.integral)
         }
 
         if filter != .original {
+            out = PaperIllumination.correct(out)
             let f = CIFilter.documentEnhancer()
             f.inputImage = out
             f.amount = highQuality ? 0.6 : 0.85
@@ -827,6 +1113,13 @@ struct Page {
             threshold.threshold = 0.55
             out = threshold.outputImage?.cropped(to: out.extent) ?? out
         }
+        if brightness != 0 || contrast != 1 {
+            let adjustment = CIFilter.colorControls()
+            adjustment.inputImage = out
+            adjustment.brightness = Float(brightness)
+            adjustment.contrast = Float(contrast)
+            out = adjustment.outputImage?.cropped(to: out.extent) ?? out
+        }
         let sides: [CGImagePropertyOrientation] = [.up, .right, .down, .left]
         out = out.oriented(sides[turns % 4])
         guard let result = ciContext.createCGImage(out, from: out.extent) else { return image }
@@ -836,8 +1129,18 @@ struct Page {
 
 final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSampleBufferDelegate, AVCapturePhotoCaptureDelegate {
     @Published var quad: [CGPoint]?
+    @Published private(set) var frameAspect: CGFloat = 3.0 / 4.0
+    private var lastFrameAspect: CGFloat = 3.0 / 4.0
     @Published var denied = false
-    @Published var auto = true
+    @Published var auto = true {
+        didSet {
+            let enabled = auto
+            queue.async {
+                self.autoEnabled = enabled
+                self.resetTracking()
+            }
+        }
+    }
     // 0 выкл, 1 вкл, 2 авто; запоминается между страницами и запусками
     @Published var flash = UserDefaults.standard.integer(forKey: "flash") {
         didSet { UserDefaults.standard.set(flash, forKey: "flash") }
@@ -850,20 +1153,50 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     private let queue = DispatchQueue(label: "camera")
     private var configured = false
     private var captureHighQuality = false
+    private var lifecycle: UInt64 = 0
+    private var captureAttempt: UInt64 = 0
+    private var pendingPhotoID: Int64?
     private var automaticCapturePaused = false
-    private var last: [CGPoint] = []
-    private var stable = 0
+    private var autoEnabled = true
+    private var anchor: [CGPoint] = []
+    private var smoothed: [CGPoint] = []
+    private var stableSince: TimeInterval?
+    private var lastDetectionAt: TimeInterval = 0
+    private var focusedForAnchor = false
+    private var awaitingNextPage = false
+    private var latestSignature: [Double] = []
+    private var capturedSignature: [Double] = []
+    private var requirePageChange = false
+    private var changeSince: TimeInterval?
+    private var missingSince: TimeInterval?
+
+    private func resetTracking() {
+        anchor = []
+        smoothed = []
+        stableSince = nil
+        lastDetectionAt = 0
+        focusedForAnchor = false
+    }
     private var busy = false
     private var readyAt = Date()
 
-    func start() {
-        AVCaptureDevice.requestAccess(for: .video) { ok in
-            DispatchQueue.main.async { self.denied = !ok }
-            if ok {
+    func start(requireNewPage: Bool = false) {
+        queue.async {
+            self.lifecycle &+= 1
+            let generation = self.lifecycle
+            self.invalidateCapture()
+            AVCaptureDevice.requestAccess(for: .video) { ok in
                 self.queue.async {
+                    guard self.lifecycle == generation else { return }
+                    DispatchQueue.main.async { self.denied = !ok }
+                    guard ok else { return }
                     self.configure()
-                    self.stable = 0
-                    self.busy = false
+                    guard self.configured else { return }
+                    self.resetTracking()
+                    self.awaitingNextPage = false
+                    self.requirePageChange = requireNewPage
+                    self.changeSince = nil
+                    self.missingSince = nil
                     self.readyAt = Date().addingTimeInterval(1.5)
                     if !self.session.isRunning { self.session.startRunning() }
                 }
@@ -871,8 +1204,21 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
         }
     }
 
+    private func invalidateCapture() {
+        captureAttempt &+= 1
+        pendingPhotoID = nil
+        busy = false
+    }
+
     func stop() {
-        queue.async { self.session.stopRunning() }
+        queue.async {
+            self.lifecycle &+= 1
+            self.invalidateCapture()
+            self.awaitingNextPage = true
+            self.resetTracking()
+            if self.session.isRunning { self.session.stopRunning() }
+            DispatchQueue.main.async { self.quad = nil }
+        }
     }
 
     private func configure() {
@@ -881,8 +1227,14 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
               let input = try? AVCaptureDeviceInput(device: device) else { return }
         session.beginConfiguration()
         session.sessionPreset = .photo
-        if session.canAddInput(input) { session.addInput(input) }
-        if session.canAddOutput(photo) { session.addOutput(photo) }
+        guard session.canAddInput(input) else { session.commitConfiguration(); return }
+        session.addInput(input)
+        guard session.canAddOutput(photo) else {
+            session.removeInput(input)
+            session.commitConfiguration()
+            return
+        }
+        session.addOutput(photo)
         photo.maxPhotoQualityPrioritization = .quality
         if (try? device.lockForConfiguration()) != nil {
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
@@ -910,21 +1262,23 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                   (try? device.lockForConfiguration()) != nil else { return }
             device.videoZoomFactor = min(value, device.activeFormat.videoMaxZoomFactor)
             device.unlockForConfiguration()
-            self.stable = 0
+            self.resetTracking()
         }
     }
 
     func setModeDialVisible(_ visible: Bool) {
         queue.async {
             self.automaticCapturePaused = visible
-            self.stable = 0
+            if visible { self.invalidateCapture() }
+            self.resetTracking()
             self.readyAt = Date().addingTimeInterval(1)
         }
     }
 
     func resetForModeChange() {
         queue.async {
-            self.stable = 0
+            self.invalidateCapture()
+            self.resetTracking()
             self.readyAt = Date().addingTimeInterval(1.5)
         }
     }
@@ -932,35 +1286,89 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func shoot() { queue.async { self.capture() } }
 
     private func capture() {
-        if busy || automaticCapturePaused || !session.isRunning { return }
+        if busy || awaitingNextPage || automaticCapturePaused || !session.isRunning { return }
+        guard let connection = photo.connection(with: .video), connection.isActive else { return }
         busy = true
+        captureAttempt &+= 1
+        capturedSignature = latestSignature
         captureHighQuality = UserDefaults.standard.bool(forKey: "highQualityScan")
-        takeWhenSharp(attempt: 0)
+        takeWhenSharp(attempt: 0, token: captureAttempt)
     }
 
     // не щёлкаем, пока камера ещё наводится (ждём не дольше 2 секунд)
-    private func takeWhenSharp(attempt: Int) {
-        guard session.isRunning else {
+    private func takeWhenSharp(attempt: Int, token: UInt64) {
+        guard token == captureAttempt, busy else { return }
+        guard session.isRunning, !awaitingNextPage, !automaticCapturePaused else {
             busy = false
             return
         }
         let device = (session.inputs.first as? AVCaptureDeviceInput)?.device
         let waitLimit = captureHighQuality ? 30 : 20
         if attempt < waitLimit, let device, device.isAdjustingFocus || device.isAdjustingExposure {
-            queue.asyncAfter(deadline: .now() + 0.1) { self.takeWhenSharp(attempt: attempt + 1) }
+            queue.asyncAfter(deadline: .now() + 0.1) { self.takeWhenSharp(attempt: attempt + 1, token: token) }
             return
         }
         let settings = AVCapturePhotoSettings()
-        settings.maxPhotoDimensions = photo.maxPhotoDimensions
+        let dimensions = photo.maxPhotoDimensions
+        if dimensions.width > 0 && dimensions.height > 0 { settings.maxPhotoDimensions = dimensions }
         settings.photoQualityPrioritization = .quality
         let wanted: [AVCaptureDevice.FlashMode] = [.off, .on, .auto]
         let mode = wanted[min(max(UserDefaults.standard.integer(forKey: "flash"), 0), 2)]
         if photo.supportedFlashModes.contains(mode) { settings.flashMode = mode }
+        guard let connection = photo.connection(with: .video), connection.isActive else {
+            invalidateCapture()
+            return
+        }
+        pendingPhotoID = settings.uniqueID
         photo.capturePhoto(with: settings, delegate: self)
     }
 
+    // Tiny luminance fingerprint. Mean removal reduces sensitivity to exposure shifts.
+    private func frameSignature(_ buffer: CVPixelBuffer) -> [Double] {
+        let input = CIImage(cvPixelBuffer: buffer)
+        let extent = input.extent
+        guard extent.width > 0, extent.height > 0 else { return [] }
+        let center = extent.insetBy(dx: extent.width * 0.15, dy: extent.height * 0.15)
+        let image = input.cropped(to: center)
+            .transformed(by: CGAffineTransform(translationX: -center.minX, y: -center.minY))
+            .transformed(by: CGAffineTransform(scaleX: 16 / center.width, y: 16 / center.height))
+        var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            if let base = bytes.baseAddress {
+                ciContext.render(image, toBitmap: base, rowBytes: 16 * 4,
+                                 bounds: CGRect(x: 0, y: 0, width: 16, height: 16),
+                                 format: .RGBA8, colorSpace: CGColorSpaceCreateDeviceRGB())
+            }
+        }
+        var luminance: [Double] = []
+        luminance.reserveCapacity(256)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            let red = Double(pixels[index]) * 0.299
+            let green = Double(pixels[index + 1]) * 0.587
+            let blue = Double(pixels[index + 2]) * 0.114
+            luminance.append((red + green + blue) / 255.0)
+        }
+        let mean = luminance.reduce(0, +) / Double(luminance.count)
+        return luminance.map { $0 - mean }
+    }
+
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        guard let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        guard !busy, !awaitingNextPage, !automaticCapturePaused, session.isRunning,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
+        if width > 0, height > 0 {
+            let aspect = CGFloat(width) / CGFloat(height)
+            if abs(aspect - lastFrameAspect) > 0.001 {
+                lastFrameAspect = aspect
+                resetTracking()
+                DispatchQueue.main.async { self.frameAspect = aspect }
+            }
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastDetectionAt >= 0.10 else { return }
+        if lastDetectionAt > 0, now - lastDetectionAt > 0.45 { resetTracking() }
+        lastDetectionAt = now
+        latestSignature = frameSignature(buffer)
         var found = centerDocument(VNImageRequestHandler(cvPixelBuffer: buffer), confidence: 0.8)
         if let points = found, UserDefaults.standard.bool(forKey: "book") {
             let input = CIImage(cvPixelBuffer: buffer)
@@ -970,19 +1378,72 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
                 found = trimAtGutter(points, in: cg).quad
             }
         }
-        if let found, last.count == 4, zip(found, last).allSatisfy({ hypot($0.x - $1.x, $0.y - $1.y) < 0.02 }) {
-            stable += 1
+        guard let found, found.count == 4, found.allSatisfy({
+            $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y)
+        }) else {
+            if requirePageChange {
+                if missingSince == nil { missingSince = now }
+                if let since = missingSince, now - since >= 0.45 { requirePageChange = false }
+                changeSince = nil
+            }
+            resetTracking()
+            lastDetectionAt = now
+            DispatchQueue.main.async { self.quad = nil }
+            return
+        }
+        // Compare against a fixed anchor, not the previous frame: slow drift is motion too.
+        let still = anchor.count == 4 && zip(found, anchor).allSatisfy {
+            hypot($0.x - $1.x, $0.y - $1.y) < 0.018
+        }
+        if still {
+            smoothed = zip(smoothed, found).map { pair in
+                CGPoint(x: pair.0.x * 0.65 + pair.1.x * 0.35,
+                        y: pair.0.y * 0.65 + pair.1.y * 0.35)
+            }
         } else {
-            stable = 0
+            anchor = found
+            smoothed = found
+            stableSince = now
+            focusedForAnchor = false
         }
-        last = found ?? []
-        if stable == 4, let found { focus(on: found) }
-        let requiredFrames = UserDefaults.standard.bool(forKey: "highQualityScan") ? 28 : 15
-        let ready = !automaticCapturePaused && stable > requiredFrames && Date() > readyAt
-        DispatchQueue.main.async {
-            self.quad = found
-            if self.auto && ready { self.shoot() }
+        let overlay = smoothed
+        DispatchQueue.main.async { self.quad = overlay }
+        missingSince = nil
+        if requirePageChange {
+            let changed: Bool
+            if !capturedSignature.isEmpty, capturedSignature.count == latestSignature.count {
+                let delta = zip(capturedSignature, latestSignature).reduce(0.0) { sum, pair in
+                    sum + abs(pair.0 - pair.1)
+                } / Double(capturedSignature.count)
+                changed = delta > 0.065
+            } else {
+                changed = false
+            }
+            if changed {
+                if changeSince == nil { changeSince = now }
+                if let since = changeSince, now - since >= 0.35 {
+                    requirePageChange = false
+                    resetTracking()
+                }
+            } else { changeSince = nil }
+            return
         }
+        guard autoEnabled, Date() > readyAt, let since = stableSince else { return }
+        if !focusedForAnchor, now - since >= 0.25 {
+            focusedForAnchor = true
+            focus(on: found)
+            stableSince = now
+            return
+        }
+        // Require a complete page with a small margin before automatic capture.
+        let inside = found.allSatisfy {
+            $0.x > 0.008 && $0.x < 0.992 && $0.y > 0.008 && $0.y < 0.992
+        }
+        let hold: TimeInterval = UserDefaults.standard.bool(forKey: "highQualityScan") ? 1.1 : 0.65
+        guard focusedForAnchor, inside, now - since >= hold,
+              let device = (session.inputs.first as? AVCaptureDeviceInput)?.device,
+              !device.isAdjustingFocus, !device.isAdjustingExposure else { return }
+        capture()
     }
 
     private var manualFocusUntil = Date.distantPast
@@ -991,7 +1452,7 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     func focus(at point: CGPoint) {
         queue.async {
             self.manualFocusUntil = Date().addingTimeInterval(5)
-            self.stable = 0
+            self.resetTracking()
             self.apply(focus: point)
         }
     }
@@ -1021,17 +1482,40 @@ final class CameraModel: NSObject, ObservableObject, AVCaptureVideoDataOutputSam
     }
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
+        let id = photo.resolvedSettings.uniqueID
         let image = photo.fileDataRepresentation().flatMap { UIImage(data: $0) }
-        let quality = captureHighQuality
-        queue.async { self.busy = false }
-        if let image {
-            DispatchQueue.main.async { self.onPhoto?(image, quality) }
+        queue.async {
+            guard self.pendingPhotoID == id else { return }
+            self.pendingPhotoID = nil
+            let quality = self.captureHighQuality
+            self.busy = false
+            guard !self.awaitingNextPage else { return }
+            self.resetTracking()
+            if let image, error == nil {
+                self.awaitingNextPage = true
+                DispatchQueue.main.async { self.onPhoto?(image, quality) }
+            } else {
+                self.readyAt = Date().addingTimeInterval(0.7)
+            }
         }
     }
 }
 
 final class PreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+
+    func alignPortrait() {
+        guard let preview = layer as? AVCaptureVideoPreviewLayer,
+              let connection = preview.connection,
+              connection.isVideoRotationAngleSupported(90),
+              connection.videoRotationAngle != 90 else { return }
+        connection.videoRotationAngle = 90
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        alignPortrait()
+    }
 }
 
 struct Preview: UIViewRepresentable {
@@ -1042,9 +1526,12 @@ struct Preview: UIViewRepresentable {
             layer.session = session
             layer.videoGravity = .resizeAspect
         }
+        v.alignPortrait()
         return v
     }
-    func updateUIView(_ v: PreviewView, context: Context) {}
+    func updateUIView(_ v: PreviewView, context: Context) {
+        v.alignPortrait()
+    }
 }
 
 struct Quad: Shape {
@@ -1090,13 +1577,18 @@ struct ScanFlow: View {
     @State private var pages: [URL] = draftPages()
     @State private var current: Page?
     @State private var picked: PhotosPickerItem?
+    @State private var showCapturePhotos = false
     @State private var failed = false
     @State private var confirmExit = false
+    @State private var confirmIDPair = false
     @State private var deleteEntireDraftConfirmation = false
     @State private var busy = false
     @State private var status = AppLanguage.text("working")
     @AppStorage("book") private var book = false
+    @AppStorage("splitBookSpread") private var splitBookSpread = false
     @AppStorage("highQualityScan") private var highQualityScan = false
+    @AppStorage("batchCapture") private var batchCapture = true
+    @AppStorage("scanPreset") private var scanPreset = 0
     @State private var showModeDial = false
     @GestureState private var modeGestureTracking = false
     @State private var modeHoldActive = false
@@ -1112,10 +1604,14 @@ struct ScanFlow: View {
     @State private var focalMM = 24
 
     private var captureMode: ScanCaptureMode {
-        highQualityScan ? .highQuality : (book ? .book : .document)
+        if highQualityScan { return .highQuality }
+        if book { return .book }
+        let mode = ScanCaptureMode(rawValue: scanPreset) ?? .document
+        return mode == .book || mode == .highQuality ? .document : mode
     }
     private var captureModeBinding: Binding<ScanCaptureMode> {
         Binding(get: { captureMode }, set: { mode in
+            scanPreset = mode.rawValue
             book = mode == .book
             highQualityScan = mode == .highQuality
             if mode == .highQuality {
@@ -1152,7 +1648,7 @@ struct ScanFlow: View {
                        count: editingDraft.flatMap { pages.firstIndex(of: $0) }.map { $0 + 1 } ?? pages.count + 1,
                        retake: { current = nil; camera.start() },
                        next: { Task { if await keep() { camera.start() } } },
-                       save: { Task { if await keep() { await savePDF() } } },
+                       save: { Task { if await keep() { await requestPDFSave() } } },
                        close: { confirmExit = true },
                        deletePage: { draftDeleteConfirmation = true },
                        reviewStrip: AnyView(reviewPagesStrip),
@@ -1171,13 +1667,15 @@ struct ScanFlow: View {
             }
         }
         .onAppear {
-            camera.onPhoto = { image, quality in process(image, capturedHighQuality: quality) }
-            // Legacy OCR preference must never slow down a scan.
-            UserDefaults.standard.set(false, forKey: "textLayer")
+            camera.onPhoto = { image, quality in process(image, capturedHighQuality: quality, fromCamera: true) }
             camera.start()
         }
         .onDisappear { camera.setModeDialVisible(false); camera.stop() }
-        .onChange(of: showModeDial) { _, visible in camera.setModeDialVisible(visible) }
+        .onChange(of: showModeDial) { _, visible in camera.setModeDialVisible(visible || showCapturePhotos) }
+        .photosPicker(isPresented: $showCapturePhotos, selection: $picked, matching: .images)
+        .onChange(of: showCapturePhotos) { _, visible in
+            camera.setModeDialVisible(visible || showModeDial)
+        }
         .onChange(of: modeGestureTracking) { _, tracking in
             // Also clean up when iOS cancels a gesture (e.g. an interruption).
             if !tracking && modeHoldActive {
@@ -1203,6 +1701,11 @@ struct ScanFlow: View {
             Button(AppLanguage.text("cancel"), role: .cancel) {}
             Button(AppLanguage.text("yes"), role: .destructive) { deleteDraftPage() }
         }
+        .alert(AppLanguage.text("id.pair.title"), isPresented: $confirmIDPair) {
+            Button(AppLanguage.text("id.pair.one")) { Task { await savePDF(pairedID: true) } }
+            Button(AppLanguage.text("id.pair.separate")) { Task { await savePDF() } }
+            Button(AppLanguage.text("cancel"), role: .cancel) { if current == nil { camera.start() } }
+        } message: { Text(AppLanguage.text("id.pair.note")) }
         .alert(AppLanguage.text("exit.unsaved"), isPresented: $confirmExit) {
             Button(AppLanguage.text("leave.draft")) {
                 Task { @MainActor in if await keep() { dismiss() } }
@@ -1240,7 +1743,7 @@ struct ScanFlow: View {
             .padding()
             Spacer()
             Preview(session: camera.session)
-                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .aspectRatio(camera.frameAspect, contentMode: .fit)
                 .overlay { Image(systemName: "plus").foregroundStyle(.white.opacity(0.7)) }
                 .overlay {
                     GeometryReader { geo in
@@ -1272,69 +1775,76 @@ struct ScanFlow: View {
                 if draftStripVisible { draftStrip }
             }
             if pages.isEmpty || !draftStripVisible { focalLengthControl }
+            captureModeSelector
+            Button {
+                batchCapture.toggle()
+                UISelectionFeedbackGenerator().selectionChanged()
+            } label: {
+                Label(AppLanguage.text(batchCapture ? "scan.batch" : "scan.single"),
+                      systemImage: batchCapture ? "square.stack" : "doc")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(batchCapture ? Color.mint : Color.white)
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 12)
+                    .background(.white.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(.plain)
             HStack(alignment: .center) {
                 Button {
-                    guard Date() > suppressModeTapUntil, !modeHoldActive else { return }
-                    withAnimation(.easeInOut(duration: 0.2)) { showModeDial.toggle() }
+                    camera.setModeDialVisible(true)
+                    showCapturePhotos = true
                 } label: {
-                    Image(systemName: captureMode.symbol)
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(highQualityScan ? Color.yellow : Color.mint)
-                        .frame(width: 56, height: 56)
-                        .background(.white.opacity(0.12), in: Circle())
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 24, weight: .medium))
+                        .frame(width: 68, height: 68)
                 }
-                // Move only the mode control toward the shutter; keep row layout unchanged.
-                .offset(x: 32)
-                .accessibilityLabel(AppLanguage.text("scan.mode") + ": " + captureMode.title)
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.25, maximumDistance: 44)
-                        .sequenced(before: DragGesture(minimumDistance: 0))
-                        .updating($modeGestureTracking) { _, tracking, _ in tracking = true }
-                        .onChanged { phase in
-                            switch phase {
-                            case .second(true, let drag):
-                                if !modeHoldActive {
-                                    heldModeIndex = captureMode.rawValue
-                                    modeHoldActive = true
-                                    showModeDial = true
-                                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                }
-                                suppressModeTapUntil = Date().addingTimeInterval(0.5)
-                                let distance = drag?.translation.width ?? 0
-                                let rotation = min(35, max(-35, -CGFloat(heldModeIndex - 1) * 35 + distance / 2))
-                                heldDialRotation = rotation
-                                let index = min(2, max(0, Int((1 - rotation / 35).rounded())))
-                                if captureMode.rawValue != index {
-                                    captureModeBinding.wrappedValue = ScanCaptureMode(rawValue: index) ?? .document
-                                    UISelectionFeedbackGenerator().selectionChanged()
-                                }
-                            default: break
-                            }
-                        }
-                        .onEnded { _ in
-                            guard modeHoldActive else { return }
-                            suppressModeTapUntil = Date().addingTimeInterval(0.4)
-                            modeHoldActive = false
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                heldDialRotation = nil
-                                showModeDial = false
-                            }
-                        }
-                )
+                .accessibilityLabel(AppLanguage.text("from.photos"))
                 Spacer()
                 Button { camera.shoot() } label: {
-                    Circle().stroke(.white, lineWidth: 4).frame(width: 72, height: 72)
+                    ZStack {
+                        Circle().stroke(.white, lineWidth: 3).frame(width: 76, height: 76)
+                        Circle().fill(.white).frame(width: 62, height: 62)
+                    }
+                    .frame(width: 84, height: 84)
                 }
+                .accessibilityLabel(AppLanguage.text("scan"))
                 Spacer()
-                if pages.isEmpty {
-                    Color.clear.frame(width: 60, height: 44)
-                } else {
-                    Button("PDF (\(pages.count))") { Task { await savePDF() } }.frame(width: 60)
+                Button {
+                    if let last = pages.last { openDraft(last) }
+                } label: {
+                    VStack(spacing: 4) {
+                        ZStack(alignment: .bottomTrailing) {
+                            if let last = pages.last {
+                                DraftThumbnail(url: last)
+                                    .id("\(last.path)-\(draftRevision)")
+                                    .frame(width: 40, height: 50)
+                                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                            } else {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(.white.opacity(0.35), lineWidth: 1)
+                                    .frame(width: 40, height: 50)
+                                    .overlay { Image(systemName: "doc").foregroundStyle(.secondary) }
+                            }
+                            if !pages.isEmpty {
+                                Text("\(pages.count)")
+                                    .font(.caption2.weight(.bold))
+                                    .padding(4)
+                                    .background(Color.mint, in: Capsule())
+                                    .foregroundStyle(.black)
+                                    .offset(x: 7, y: 4)
+                            }
+                        }
+                        Text(AppLanguage.text("review.save"))
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    .frame(width: 68, height: 72)
                 }
+                .disabled(pages.isEmpty)
             }
-            .frame(height: 96, alignment: .center)
-            .padding(.horizontal, 28)
-            captureToolbar
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
         }
         .overlay {
             if showModeDial {
@@ -1348,6 +1858,31 @@ struct ScanFlow: View {
                 .allowsHitTesting(!modeHoldActive)
                 .transition(.opacity)
             }
+        }
+    }
+
+    private var captureModeSelector: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 8) {
+            ForEach(ScanCaptureMode.allCases, id: \.rawValue) { mode in
+                Button {
+                    captureModeBinding.wrappedValue = mode
+                    UISelectionFeedbackGenerator().selectionChanged()
+                } label: {
+                    Text(mode.shortTitle)
+                        .font(.subheadline.weight(captureMode == mode ? .semibold : .regular))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(captureMode == mode ? Color.black : Color.white)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 38)
+                        .background(captureMode == mode ? Color.mint : Color.clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(captureMode == mode ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 12)
         }
     }
 
@@ -1534,19 +2069,87 @@ struct ScanFlow: View {
         }
     }
 
-    func process(_ image: UIImage, capturedHighQuality: Bool? = nil) {
+    func process(_ image: UIImage, capturedHighQuality: Bool? = nil, fromCamera: Bool = false) {
         guard !busy, current == nil else { return }
         showModeDial = false
         if editingDraft != nil { replaceDraftOriginal = true }
         busy = true
         camera.stop()
+        let preset = captureMode
+        let spread = preset == .book && splitBookSpread && editingDraft == nil
+        if spread {
+            Task { @MainActor in
+                await captureBookSpread(image)
+            }
+            return
+        }
         Task { @MainActor in
             var page = await runInBackground { Page(image) }
+            if editingDraft == nil {
+                switch preset {
+                case .receipt: page.filter = .gray
+                case .card, .idCard: page.filter = .original; page.sharpen = false
+                case .board: page.filter = .document; page.contrast = 1.12
+                default: break
+                }
+            }
             page.zoom = camera.zoom
             if let capturedHighQuality { page.highQuality = capturedHighQuality }
             current = page
             busy = false
+            if fromCamera && batchCapture && editingDraft == nil {
+                if await keep() {
+                    UINotificationFeedbackGenerator().notificationOccurred(.success)
+                    camera.start(requireNewPage: true)
+                }
+            }
         }
+    }
+
+    @MainActor
+    private func captureBookSpread(_ image: UIImage) async {
+        let leftURL = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
+        let rightURL = draftDir.appendingPathComponent("\(UUID().uuidString).jpg")
+        let zoom = camera.zoom
+        let ok = await runInBackground {
+            let original = upright(image)
+            // Keep the whole frame across both halves. Each side retains the full
+            // source so the user can move the gutter or other boundaries later.
+            let frame = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0),
+                         CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+            let gutter = original.cgImage.flatMap { detectedGutter(frame, in: $0, centered: true) }
+            let top = gutter?.top ?? CGPoint(x: 0.5, y: 0)
+            let bottom = gutter?.bottom ?? CGPoint(x: 0.5, y: 1)
+            var left = Page(existing: original)
+            left.quad = [frame[0], top, bottom, frame[3]]
+            left.curved = true
+            left.sharpen = true
+            left.filter = ScanFilter(rawValue: UserDefaults.standard.integer(forKey: "filter")) ?? .document
+            left.zoom = zoom
+            var right = left
+            right.quad = [top, frame[1], frame[2], bottom]
+            let savedLeft = DraftPageStore.save(left, to: leftURL)
+            let savedRight = savedLeft && DraftPageStore.save(right, to: rightURL)
+            if !savedRight {
+                for url in [leftURL, rightURL] {
+                    try? FileManager.default.removeItem(at: url)
+                    DraftPageStore.removeSidecars(url)
+                }
+            }
+            return savedRight
+        }
+        busy = false
+        guard ok else {
+            failed = true
+            camera.start()
+            return
+        }
+        pages.append(contentsOf: [leftURL, rightURL])
+        persistDraftOrder(pages)
+        draftRevision &+= 1
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // Review both pages instead of auto-accepting a potentially misplaced gutter.
+        await loadDraft(leftURL)
     }
 
     @MainActor
@@ -1576,7 +2179,16 @@ struct ScanFlow: View {
     }
 
     @MainActor
-    func savePDF() async {
+    private func requestPDFSave() async {
+        if captureMode == .idCard && pages.count == 2 {
+            confirmIDPair = true
+        } else {
+            await savePDF()
+        }
+    }
+
+    @MainActor
+    func savePDF(pairedID: Bool = false) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
@@ -1594,16 +2206,26 @@ struct ScanFlow: View {
                 if busy { status = AppLanguage.format("progress", page, total) }
             }
         }
+        let searchable = PDFFileBuilder.searchableOnSave
         let count = await runInBackground {
-            (try? PDFFileBuilder.write(imageURLs: sources, to: destination, progress: report)) ?? 0
+            if pairedID {
+                return (try? PDFFileBuilder.writeIDPair(imageURLs: sources, to: destination, searchable: searchable)) ?? 0
+            }
+            return (try? PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable, progress: report)) ?? 0
         }
-        guard count == sources.count, count > 0 else {
+        let expectedPages = pairedID ? 1 : sources.count
+        let readable = await runInBackground {
+            guard let pdf = PDFDocument(url: destination), !pdf.isLocked, pdf.pageCount == expectedPages else { return false }
+            return (0..<expectedPages).allSatisfy { pdf.page(at: $0) != nil }
+        }
+        guard count == sources.count, count > 0, readable else {
             try? FileManager.default.removeItem(at: destination)
             failed = true
             return
         }
+        let finalURL = await runInBackground { autoNamedScan(destination) }
         clearDraft()
-        saved(destination)
+        saved(finalURL)
         dismiss()
     }
 }
@@ -1622,6 +2244,11 @@ struct Editor: View {
     var pagePosition: Int? = nil
     var totalPages: Int? = nil
     @State private var cropping = true
+    @State private var adjusting = false
+    @State private var cleaning = false
+    @State private var brushWidth = 0.025
+    @State private var adaptiveBrush = true
+    @State private var brushPoints: [CGPoint] = []
     @State private var result: UIImage?
     @State private var version = 0
     @State private var previewTask: Task<Void, Never>?
@@ -1665,6 +2292,7 @@ struct Editor: View {
                             page.filter = option
                             if !existing { UserDefaults.standard.set(option.rawValue, forKey: "filter") }
                             cropping = false
+                            cleaning = false
                             refresh()
                         }
                     }
@@ -1672,7 +2300,13 @@ struct Editor: View {
             }
             .padding()
             Spacer()
-            if cropping {
+            if cleaning {
+                Image(uiImage: page.image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .overlay { cleanupOverlay }
+                    .padding(20)
+            } else if cropping {
                 Image(uiImage: page.image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
@@ -1699,21 +2333,42 @@ struct Editor: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
-                .onAppear { if !page.rectangularCrop { page.curved = true } }
+
+            }
+            if cleaning { cleanupPanel }
+            if adjusting && !cropping && !cleaning {
+                adjustmentPanel
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     if !existing { tool(AppLanguage.text("retake"), "camera", retake) }
                     tool(cropping ? AppLanguage.text("done") : AppLanguage.text("crop.page"), cropping ? "checkmark" : "crop") {
+                        cleaning = false
                         cropping.toggle()
+                        adjusting = false
                         refresh()
                     }
+                    tool(AppLanguage.text("adjust.image"), "slider.horizontal.3") {
+                        cleaning = false
+                        cropping = false
+                        adjusting.toggle()
+                        refresh()
+                    }
+                    tool(AppLanguage.text("clean.page"), "eraser") {
+                        cleaning.toggle()
+                        cropping = false
+                        adjusting = false
+                        brushPoints = []
+                        if !cleaning { refresh() }
+                    }
                     tool(AppLanguage.text("rotate"), "rotate.right") {
+                        cleaning = false
                         page.turns += 1
                         cropping = false
                         refresh()
                     }
                     tool(AppLanguage.text("rotate.left"), "rotate.left") {
+                        cleaning = false
                         page.turns = (page.turns + 3) % 4
                         cropping = false
                         refresh()
@@ -1746,8 +2401,124 @@ struct Editor: View {
             version += 1
             result = nil
             dragStart = nil
+            brushPoints = []
+            cleaning = false
             if !cropping { refresh() }
         }
+    }
+
+    private var cleanupPanel: some View {
+        VStack(spacing: 6) {
+            Toggle(AppLanguage.text("clean.adaptive"), isOn: $adaptiveBrush).font(.caption)
+            HStack {
+                Text(AppLanguage.text("clean.brush")).font(.caption)
+                Slider(value: $brushWidth, in: 0.006...0.10)
+            }
+            HStack {
+                Button(AppLanguage.text("clean.undo")) {
+                    if !page.cleanupStrokes.isEmpty { page.cleanupStrokes.removeLast() }
+                }
+                .disabled(page.cleanupStrokes.isEmpty)
+                Spacer()
+                Button(AppLanguage.text("adjust.reset")) { page.cleanupStrokes.removeAll() }
+                    .disabled(page.cleanupStrokes.isEmpty)
+                Spacer()
+                Button(AppLanguage.text("done")) {
+                    cleaning = false
+                    refresh()
+                }
+            }.font(.subheadline)
+        }.padding(.horizontal, 18)
+    }
+
+    private var cleanupOverlay: some View {
+        GeometryReader { geo in
+            Canvas { context, size in
+                var strokes = page.cleanupStrokes
+                if !brushPoints.isEmpty { strokes.append(CleanupStroke(points: brushPoints, width: brushWidth)) }
+                for stroke in strokes {
+                    guard let first = stroke.points.first else { continue }
+                    let width = CGFloat(stroke.width) * min(size.width, size.height)
+                    let origin = CGPoint(x: first.x * size.width, y: first.y * size.height)
+                    var path = Path()
+                    if stroke.points.count == 1 {
+                        path.addEllipse(in: CGRect(x: origin.x - width / 2, y: origin.y - width / 2, width: width, height: width))
+                        context.fill(path, with: .color(Color(uiColor: stroke.color)))
+                    } else {
+                        path.move(to: origin)
+                        for point in stroke.points.dropFirst() {
+                            path.addLine(to: CGPoint(x: point.x * size.width, y: point.y * size.height))
+                        }
+                        context.stroke(path, with: .color(Color(uiColor: stroke.color)), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+            .clipped()
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard brushPoints.count < 3000 else { return }
+                    let point = CGPoint(x: min(1, max(0, value.location.x / max(1, geo.size.width))),
+                                        y: min(1, max(0, value.location.y / max(1, geo.size.height))))
+                    if let last = brushPoints.last, hypot(last.x - point.x, last.y - point.y) < 0.001 { return }
+                    brushPoints.append(point)
+                }
+                .onEnded { _ in
+                    if !brushPoints.isEmpty {
+                        let color = adaptiveBrush ? cleanupPaperColor(page.image, points: brushPoints, width: brushWidth) : nil
+                        page.cleanupStrokes.append(CleanupStroke(points: brushPoints, width: brushWidth, paperRGB: color))
+                    }
+                    brushPoints = []
+                })
+        }
+    }
+
+    private var adjustmentPanel: some View {
+        VStack(spacing: 8) {
+            HStack {
+                ForEach(ScanFilter.allCases, id: \.self) { option in
+                    Button {
+                        page.filter = option
+                        if !existing { UserDefaults.standard.set(option.rawValue, forKey: "filter") }
+                        refresh()
+                    } label: {
+                        Text(option.title)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.65)
+                            .padding(7)
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(page.filter == option ? Color.black : Color.primary)
+                            .background(page.filter == option ? Color.mint : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            HStack {
+                Text(AppLanguage.text("adjust.brightness")).font(.caption)
+                Slider(value: $page.brightness, in: -0.25...0.25, step: 0.01, onEditingChanged: { active in
+                    if !active { refresh() }
+                })
+                Text(String(format: "%+.0f", page.brightness * 100)).font(.caption.monospacedDigit())
+                    .frame(width: 36)
+            }
+            HStack {
+                Text(AppLanguage.text("adjust.contrast")).font(.caption)
+                Slider(value: $page.contrast, in: 0.7...1.5, step: 0.02, onEditingChanged: { active in
+                    if !active { refresh() }
+                })
+                Text(String(format: "%.0f%%", page.contrast * 100)).font(.caption.monospacedDigit())
+                    .frame(width: 42)
+            }
+            Button(AppLanguage.text("adjust.reset")) {
+                page.brightness = 0
+                page.contrast = 1
+                refresh()
+            }
+            .font(.caption)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 
     var handles: some View {
@@ -1908,8 +2679,49 @@ struct Editor: View {
     }
 }
 
+// Logical folders preserve existing PDF URLs and never delete document files.
+struct LibraryFolders: Codable {
+    var names: [String] = []
+    var membership: [String: String] = [:]
+    static let key = "libraryFoldersV1"
+
+    init() {}
+    init(encoded: String) {
+        self = (try? JSONDecoder().decode(Self.self, from: Data(encoded.utf8))) ?? Self()
+    }
+    var encoded: String {
+        guard let data = try? JSONEncoder().encode(self) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    mutating func remove(_ name: String) {
+        names.removeAll { $0 == name }
+        membership = membership.filter { $0.value != name }
+    }
+    static func fileRenamed(_ from: URL, _ to: URL) {
+        var state = Self(encoded: UserDefaults.standard.string(forKey: key) ?? "{}")
+        if let folder = state.membership.removeValue(forKey: from.lastPathComponent) {
+            state.membership[to.lastPathComponent] = folder
+            UserDefaults.standard.set(state.encoded, forKey: key)
+        }
+    }
+    static func fileDeleted(_ url: URL) {
+        var state = Self(encoded: UserDefaults.standard.string(forKey: key) ?? "{}")
+        if state.membership.removeValue(forKey: url.lastPathComponent) != nil {
+            UserDefaults.standard.set(state.encoded, forKey: key)
+        }
+    }
+}
+
 struct HomeView: View {
     @State private var files: [URL] = []
+    @State private var libraryTab = 0
+    @AppStorage(LibraryFolders.key) private var folderData = "{}"
+    @State private var folderFilter: String?
+    @State private var unfiledOnly = false
+    @State private var newFolder = ""
+    @State private var creatingFolder = false
+    @State private var removingFolder = false
+    @AppStorage("libraryFavorites") private var favoriteData = "[]"
     @AppStorage("appLanguage") private var appLanguage = "ru"
     @State private var scanning = false
     @State private var opened: URL?
@@ -1965,11 +2777,131 @@ struct HomeView: View {
         )
     }
 
+    private var favorites: Set<String> {
+        Set((try? JSONDecoder().decode([String].self, from: Data(favoriteData.utf8))) ?? [])
+    }
+
+    private func storeFavorites(_ values: Set<String>) {
+        if let data = try? JSONEncoder().encode(values.sorted()) {
+            favoriteData = String(decoding: data, as: UTF8.self)
+        }
+    }
+
+    private func toggleFavorite(_ url: URL) {
+        var values = favorites
+        if values.contains(url.lastPathComponent) { values.remove(url.lastPathComponent) }
+        else { values.insert(url.lastPathComponent) }
+        storeFavorites(values)
+    }
+
+    private var folders: LibraryFolders { LibraryFolders(encoded: folderData) }
+    private var folderTitle: String {
+        if unfiledOnly { return AppLanguage.text("folder.none") }
+        return folderFilter ?? AppLanguage.text("folder.all")
+    }
+
+    private func selectFolder(_ folder: String?, unfiled: Bool = false) {
+        folderFilter = folder
+        unfiledOnly = unfiled
+        selected = []
+        sweepAnchor = nil
+        sweepBase = []
+    }
+
+    private func createFolder() {
+        let clean = String(newFolder.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        guard !clean.isEmpty else { return }
+        var state = folders
+        if let existing = state.names.first(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) {
+            selectFolder(existing)
+            return
+        }
+        state.names.append(clean)
+        state.names.sort { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        folderData = state.encoded
+        selectFolder(clean)
+    }
+
+    private func moveToFolder(_ url: URL, _ folder: String?) {
+        var state = folders
+        if let folder, state.names.contains(folder) { state.membership[url.lastPathComponent] = folder }
+        else { state.membership.removeValue(forKey: url.lastPathComponent) }
+        folderData = state.encoded
+    }
+
+    private func removeSelectedFolder() {
+        guard let folderFilter else { return }
+        var state = folders
+        state.remove(folderFilter)
+        folderData = state.encoded
+        selectFolder(nil)
+    }
+
     var shown: [URL] {
-        files.filter {
-            query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
+        let membership = folders.membership
+        let matching = files.filter {
+            let folder = membership[$0.lastPathComponent]
+            if unfiledOnly && folder != nil { return false }
+            if let folderFilter, folder != folderFilter { return false }
+            return query.isEmpty || $0.lastPathComponent.localizedCaseInsensitiveContains(query)
                 || (texts[$0]?.localizedCaseInsensitiveContains(query) ?? false)
         }
+        switch libraryTab {
+        case 1: return Array(matching.prefix(15))
+        case 2: return matching.filter { favorites.contains($0.lastPathComponent) }
+        default: return matching
+        }
+    }
+
+    private var libraryHeader: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("NPS").font(.largeTitle.bold())
+                Spacer()
+                Text("\(files.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            Picker("", selection: $libraryTab) {
+                Text(AppLanguage.text("library.all")).tag(0)
+                Text(AppLanguage.text("library.recent")).tag(1)
+                Text(AppLanguage.text("library.favorites")).tag(2)
+            }
+            .pickerStyle(.segmented)
+            .onChange(of: libraryTab) { _, _ in selected = [] }
+            folderBar
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(.bar)
+    }
+
+    private var folderBar: some View {
+        HStack {
+            Menu {
+                Button(AppLanguage.text("folder.all")) { selectFolder(nil) }
+                Button(AppLanguage.text("folder.none")) { selectFolder(nil, unfiled: true) }
+                ForEach(folders.names, id: \.self) { name in
+                    Button(name) { selectFolder(name) }
+                }
+                if folderFilter != nil {
+                    Button(role: .destructive) { removingFolder = true } label: {
+                        Label(AppLanguage.text("folder.remove"), systemImage: "folder.badge.minus")
+                    }
+                }
+            } label: {
+                Label(folderTitle, systemImage: "folder")
+                    .lineLimit(1)
+            }
+            Spacer()
+            Button {
+                newFolder = ""
+                creatingFolder = true
+            } label: {
+                Image(systemName: "folder.badge.plus")
+            }
+            .accessibilityLabel(AppLanguage.text("folder.new"))
+        }
+        .font(.subheadline)
+        .disabled(selecting || working || merging)
     }
 
     /// Читает текст документов, пока открыт поиск. Результат кэшируется на диске.
@@ -1999,28 +2931,7 @@ struct HomeView: View {
         homeList
             .navigationTitle(files.isEmpty ? AppLanguage.text("app.name") : "")
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if !files.isEmpty {
-                    HStack(alignment: .center, spacing: 8) {
-                        (Text("N").foregroundColor(Color(red: 0.84, green: 0.08, blue: 0.15))
-                         + Text("P").foregroundColor(Color(red: 0.0, green: 0.24, blue: 0.65))
-                         + Text("S").foregroundColor(.white))
-                            .font(.system(size: 25, weight: .bold, design: .rounded))
-                            .tracking(0.5)
-                            .fixedSize()
-                        Text("— это надежность, простота и удобство!")
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.primary.opacity(0.85))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                            .allowsTightening(true)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 12)
-                }
-            }
+            .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
             .toolbar { homeToolbar }
             .sheet(isPresented: $showSettings) { AppSettingsSheet(selection: $appLanguage) }
     }
@@ -2055,7 +2966,10 @@ struct HomeView: View {
                    presenting: deleting) { url in
                 Button(AppLanguage.text("cancel"), role: .cancel) { deleting = nil }
                 Button(AppLanguage.text("yes"), role: .destructive) {
-                    do { try FileManager.default.removeItem(at: url) }
+                    do {
+                        try FileManager.default.removeItem(at: url)
+                        LibraryFolders.fileDeleted(url)
+                    }
                     catch { fileError = AppLanguage.text("delete.error") }
                     reload()
                 }
@@ -2096,6 +3010,15 @@ struct HomeView: View {
         homeStage6
             .onAppear(perform: reload)
             .onChange(of: opened) { _, value in openedChanged(value) }
+            .alert(AppLanguage.text("folder.new"), isPresented: $creatingFolder) {
+                TextField(AppLanguage.text("name.placeholder"), text: $newFolder)
+                Button(AppLanguage.text("save"), action: createFolder)
+                Button(AppLanguage.text("cancel"), role: .cancel) {}
+            }
+            .alert(AppLanguage.text("folder.remove"), isPresented: $removingFolder) {
+                Button(AppLanguage.text("delete"), role: .destructive, action: removeSelectedFolder)
+                Button(AppLanguage.text("cancel"), role: .cancel) {}
+            } message: { Text(AppLanguage.text("folder.remove.note")) }
     }
 
     private func openedChanged(_ value: URL?) {
@@ -2125,6 +3048,9 @@ struct HomeView: View {
     private var homeList: some View {
         List {
             if indexing { ProgressView(AppLanguage.text("read.docs")) }
+            if shown.isEmpty && !files.isEmpty {
+                Text(AppLanguage.text("library.empty")).foregroundStyle(.secondary)
+            }
             ForEach(shown, id: \.self) { url in
                 row(url)
                     .background {
@@ -2225,7 +3151,8 @@ struct HomeView: View {
 
                 let destination = freeURL("\(AppLanguage.text("f.scan")) \(stamp())")
                 let sources = imageURLs
-                let written = try await runInBackground { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination) } }
+                let searchable = PDFFileBuilder.searchableOnSave
+                let written = try await runInBackground { Result { try PDFFileBuilder.write(imageURLs: sources, to: destination, searchable: searchable) } }
                     .get()
                 importFailed = written == 0 || failedCount > 0 || written != items.count
                 try? FileManager.default.removeItem(at: batchDir)
@@ -2305,7 +3232,10 @@ struct HomeView: View {
     func deleteSelected() {
         var failures = 0
         for url in selected {
-            do { try FileManager.default.removeItem(at: url) }
+            do {
+                try FileManager.default.removeItem(at: url)
+                LibraryFolders.fileDeleted(url)
+            }
             catch { failures += 1 }
         }
         selected = []
@@ -2361,10 +3291,28 @@ struct HomeView: View {
                     .foregroundStyle(.tint)
             }
             Thumbnail(url: url)
-            Text(url.deletingPathExtension().lastPathComponent)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(url.deletingPathExtension().lastPathComponent).font(.headline).lineLimit(2)
+                Text(fileDate(url, .contentModificationDateKey), style: .date).font(.caption).foregroundStyle(.secondary)
+                if let folder = folders.membership[url.lastPathComponent] {
+                    Label(folder, systemImage: "folder").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            if favorites.contains(url.lastPathComponent) {
+                Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow)
+            }
             Spacer()
             Menu {
                 Button { opened = url } label: { Label(AppLanguage.text("open"), systemImage: "doc.text") }
+                Menu {
+                    Button(AppLanguage.text("folder.none")) { moveToFolder(url, nil) }
+                    ForEach(folders.names, id: \.self) { folder in
+                        Button(folder) { moveToFolder(url, folder) }
+                    }
+                } label: { Label(AppLanguage.text("folder.move"), systemImage: "folder") }
+                Button { toggleFavorite(url) } label: {
+                    Label(AppLanguage.text("library.favorites"), systemImage: favorites.contains(url.lastPathComponent) ? "star.slash" : "star")
+                }
                 Button {
                     compress(url)
                 } label: { Label(AppLanguage.text("compress.action"), systemImage: "arrow.down.doc") }
@@ -2399,7 +3347,14 @@ struct HomeView: View {
             return
         }
         do {
-            try FileManager.default.moveItem(at: url, to: docs.appendingPathComponent(clean + ".pdf"))
+            let destination = docs.appendingPathComponent(clean + ".pdf")
+            try FileManager.default.moveItem(at: url, to: destination)
+            LibraryFolders.fileRenamed(url, destination)
+            var values = favorites
+            if values.remove(url.lastPathComponent) != nil {
+                values.insert(destination.lastPathComponent)
+                storeFavorites(values)
+            }
         } catch {
             fileError = AppLanguage.text("rename.fail")
         }
@@ -2577,6 +3532,8 @@ struct DocumentView: View {
     @State private var scanning = false
     @State private var pageList: [PDFPage] = []
     @State private var recognized: RecognizedText?
+    @State private var protectionTarget: PDFProtectionTarget?
+    @State private var qrResult: QRPageResult?
     @State private var renamePrompt = false
     @State private var showSearch = false
     @State private var documentName: String
@@ -2693,7 +3650,13 @@ struct DocumentView: View {
     private var documentStage4: some View {
         documentStage3
             .sheet(isPresented: $signing) { SignaturePad(apply: sign) }
-            .sheet(item: $recognized) { TextSheet(text: $0.value) }
+            .sheet(item: $protectionTarget) { target in
+                PDFProtectionSheet(target: target)
+            }
+            .sheet(item: $qrResult) { item in QRPageSheet(result: item) }
+            .sheet(item: $recognized) { item in
+                TextSheet(text: item.value, filename: currentFileName, warning: item.warning)
+            }
             .sheet(isPresented: $showSearch) {
                 PDFSearchSheet(document: holder.view.document, select: { selection in
                     holder.view.setCurrentSelection(selection, animate: true)
@@ -2767,7 +3730,19 @@ struct DocumentView: View {
             }
             .accessibilityLabel(AppLanguage.text("recognize"))
             .disabled(working || pageList.isEmpty)
-            ShareLink(item: activeURL) {
+            Menu {
+                ShareLink(item: activeURL) {
+                    Label(AppLanguage.text("export"), systemImage: "square.and.arrow.up")
+                }
+                Button {
+                    guard let data = holder.view.document?.dataRepresentation() else {
+                        notice = AppLanguage.text("pdf.protect.fail"); return
+                    }
+                    protectionTarget = PDFProtectionTarget(data: data, filename: currentFileName)
+                } label: {
+                    Label(AppLanguage.text("pdf.protect"), systemImage: "lock.doc")
+                }
+            } label: {
                 Image(systemName: "square.and.arrow.up")
             }
             .accessibilityLabel(AppLanguage.text("export"))
@@ -2820,6 +3795,7 @@ struct DocumentView: View {
                 editorButton(AppLanguage.text("split"), "square.split.2x1") { exportCurrentPage() }
                 editorButton(AppLanguage.text("find"), "magnifyingglass") { showSearch = true }
                 editorButton(AppLanguage.text("signature"), "signature") { signing = true }
+                editorButton(AppLanguage.text("qr.scan"), "qrcode.viewfinder") { recognizeQR() }
                 editorButton(AppLanguage.text("delete"), "trash", destructive: true) {
                     if let page = holder.view.currentPage { requestDelete(page) }
                 }
@@ -2868,6 +3844,7 @@ struct DocumentView: View {
         }
         do {
             try FileManager.default.moveItem(at: activeURL, to: destination)
+            LibraryFolders.fileRenamed(activeURL, destination)
             activeURL = destination
             if let updatedDocument = PDFDocument(url: destination) {
                 holder.view.document = updatedDocument
@@ -3064,6 +4041,28 @@ struct DocumentView: View {
         }
     }
 
+    func recognizeQR() {
+        guard !working, let page = holder.view.currentPage, let snapshot = page.dataRepresentation else { return }
+        working = true
+        Task { @MainActor in
+            defer { working = false }
+            let result: [String]? = await runInBackground {
+                guard let source = PDFDocument(data: snapshot), let page = source.page(at: 0),
+                      let image = page.thumbnail(of: CGSize(width: 2800, height: 2800), for: .cropBox).cgImage else { return nil }
+                let request = VNDetectBarcodesRequest()
+                request.symbologies = [.qr]
+                do { try VNImageRequestHandler(cgImage: image).perform([request]) }
+                catch { return nil }
+                var seen = Set<String>()
+                return (request.results ?? []).compactMap { $0.payloadStringValue }
+                    .filter { seen.insert($0).inserted }
+            }
+            guard let result else { notice = AppLanguage.text("qr.fail"); return }
+            if result.isEmpty { notice = AppLanguage.text("qr.none") }
+            else { qrResult = QRPageResult(values: result) }
+        }
+    }
+
     func recognize() {
         guard !working, let doc = holder.view.document, let snapshot = doc.dataRepresentation() else { return }
         let visibleIndex = currentPageIndex
@@ -3084,8 +4083,8 @@ struct DocumentView: View {
                 holder.view.fit()
             }
             if !result.text.isEmpty {
-                let prefix = result.errors > 0 ? AppLanguage.format("ocr.partial", result.errors) + "\n\n" : ""
-                recognized = RecognizedText(value: prefix + result.text)
+                let warning = result.errors > 0 ? AppLanguage.format("ocr.partial", result.errors) : nil
+                recognized = RecognizedText(value: result.text, warning: warning)
             } else {
                 notice = result.errors > 0 ? AppLanguage.text("ocr.fail") : AppLanguage.text("ocr.none")
             }
@@ -3152,9 +4151,50 @@ func readText(_ image: UIImage) -> String? {
     return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
 }
 
+struct QRPageResult: Identifiable {
+    let id = UUID()
+    let values: [String]
+}
+
+struct QRPageSheet: View {
+    let result: QRPageResult
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(result.values, id: \.self) { value in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(value).textSelection(.enabled)
+                        HStack {
+                            Button {
+                                UIPasteboard.general.string = value
+                            } label: {
+                                Image(systemName: "doc.on.doc")
+                            }
+                            .buttonStyle(.borderless)
+                            Spacer()
+                            ShareLink(item: value).buttonStyle(.borderless)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            .navigationTitle(AppLanguage.text("qr.scan"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLanguage.text("done")) { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 struct RecognizedText: Identifiable {
     let id = UUID()
     let value: String
+    let warning: String?
 }
 
 struct PDFSearchSheet: View {
@@ -3238,26 +4278,429 @@ struct PDFSearchSheet: View {
     }
 }
 
-struct TextSheet: View {
-    let text: String
+struct PDFProtectionTarget: Identifiable {
+    let id = UUID()
+    let data: Data
+    let filename: String
+}
+
+struct ProtectedPDFFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.pdf] }
+    let data: Data
+
+    init(data: Data) { self.data = data }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.data = data
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct PDFProtectionSheet: View {
+    let target: PDFProtectionTarget
     @Environment(\.dismiss) private var dismiss
+    @State private var password = ""
+    @State private var confirmation = ""
+    @State private var working = false
+    @State private var failed = false
+    @State private var exporting = false
+    @State private var protectedFile: ProtectedPDFFile?
+
+    private var valid: Bool {
+        !password.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && password == confirmation
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                Text(text)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
+            Form {
+                Section {
+                    SecureField(AppLanguage.text("pdf.password"), text: $password)
+                        .textContentType(.newPassword)
+                    SecureField(AppLanguage.text("pdf.confirm.password"), text: $confirmation)
+                        .textContentType(.newPassword)
+                } footer: {
+                    Text(AppLanguage.text("pdf.protect.note"))
+                }
+                Button(action: prepare) {
+                    if working {
+                        ProgressView()
+                    } else {
+                        Label(AppLanguage.text("save"), systemImage: "lock.doc")
+                    }
+                }
+                .disabled(!valid || working)
             }
+            .disabled(working)
+            .navigationTitle(AppLanguage.text("pdf.protect"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLanguage.text("cancel")) { dismiss() }.disabled(working)
+                }
+            }
+            .fileExporter(isPresented: $exporting, document: protectedFile,
+                          contentType: .pdf, defaultFilename: target.filename + "-protected") { result in
+                protectedFile = nil
+                switch result {
+                case .success: dismiss()
+                case .failure: failed = true
+                }
+            }
+            .alert(AppLanguage.text("pdf.protect.fail"), isPresented: $failed) {
+                Button(AppLanguage.text("alert.ok"), role: .cancel) {}
+            }
+            .interactiveDismissDisabled(working)
+        }
+    }
+
+    private func prepare() {
+        guard valid, !working else { return }
+        let secret = password
+        let snapshot = target.data
+        working = true
+        Task { @MainActor in
+            let encrypted: Data? = await runInBackground {
+                guard let source = PDFDocument(data: snapshot), !source.isLocked,
+                      source.pageCount > 0,
+                      let data = source.dataRepresentation(options: [
+                        PDFDocumentWriteOption.userPasswordOption.rawValue: secret,
+                        PDFDocumentWriteOption.ownerPasswordOption.rawValue: UUID().uuidString
+                      ]),
+                      let verification = PDFDocument(data: data),
+                      verification.isEncrypted, verification.isLocked,
+                      verification.unlock(withPassword: secret),
+                      verification.pageCount == source.pageCount else { return nil }
+                return data
+            }
+            working = false
+            guard let encrypted else { failed = true; return }
+            password = ""
+            confirmation = ""
+            protectedFile = ProtectedPDFFile(data: encrypted)
+            exporting = true
+        }
+    }
+}
+
+enum OfficeTextExport {
+    static let wordType = UTType("org.openxmlformats.wordprocessingml.document") ?? UTType(filenameExtension: "docx") ?? .data
+
+    private static func escape(_ text: String) -> String {
+        var result = ""
+        for scalar in text.unicodeScalars {
+            let n = scalar.value
+            guard n == 9 || n == 10 || n == 13 || (32...0xD7FF).contains(n)
+                || (0xE000...0xFFFD).contains(n) || (0x10000...0x10FFFF).contains(n) else { continue }
+            switch n {
+            case 38: result += "&amp;"
+            case 60: result += "&lt;"
+            case 62: result += "&gt;"
+            default: result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
+    static func word(_ text: String) -> Data {
+        let paragraphs = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n").map { line in
+                "<w:p><w:r><w:t xml:space=\"preserve\">" + escape(line)
+                    + "</w:t></w:r></w:p>"
+            }.joined()
+        let document = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>"
+            + paragraphs + "<w:sectPr><w:pgSz w:w=\"11906\" w:h=\"16838\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\"/></w:sectPr></w:body></w:document>"
+        let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"
+        let relationships = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"
+        return storedZip([("[Content_Types].xml", types), ("_rels/.rels", relationships), ("word/document.xml", document)])
+    }
+
+    static let excelType = UTType("org.openxmlformats.spreadsheetml.sheet") ?? UTType(filenameExtension: "xlsx") ?? .data
+
+    // A conservative export: one OCR line per row, explicit tabs delimit cells.
+    // Text cells are never interpreted as formulas or numbers.
+    static func excel(_ text: String) -> Data {
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .components(separatedBy: "\n").prefix(1_048_576)
+        var rows = ""
+        for (index, line) in lines.enumerated() {
+            let number = index + 1
+            rows += "<row r=\"\(number)\">"
+            for (column, field) in line.components(separatedBy: "\t").prefix(16_384).enumerated() {
+                var n = column + 1
+                var letters = ""
+                while n > 0 {
+                    n -= 1
+                    letters = String(UnicodeScalar(65 + n % 26)!) + letters
+                    n /= 26
+                }
+                let address = letters + String(number)
+                rows += "<c r=\"\(address)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" + escape(String(field.prefix(32767))) + "</t></is></c>"
+            }
+            rows += "</row>"
+        }
+        let sheet = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + rows + "</sheetData></worksheet>"
+        let types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>"
+        let root = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"
+        let workbook = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"OCR\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>"
+        let relationships = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>"
+        return storedZip([("[Content_Types].xml", types), ("_rels/.rels", root), ("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", relationships), ("xl/worksheets/sheet1.xml", sheet)])
+    }
+
+    static let powerPointType = UTType("org.openxmlformats.presentationml.presentation") ?? UTType(filenameExtension: "pptx") ?? .data
+
+    // Editable text slides, not a visual reproduction of the scanned layout.
+    static func powerPoint(_ text: String) -> Data {
+        let p = "http://schemas.openxmlformats.org/presentationml/2006/main"
+        let a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+        let relNS = "http://schemas.openxmlformats.org/package/2006/relationships"
+        let ctNS = "http://schemas.openxmlformats.org/package/2006/content-types"
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        let namespaces = " xmlns:p=\"\(p)\" xmlns:a=\"\(a)\" xmlns:r=\"\(r)\""
+        func relationships(_ items: [(String, String, String)]) -> String {
+            xml + "<Relationships xmlns=\"\(relNS)\">" + items.map {
+                "<Relationship Id=\"\($0.0)\" Type=\"\(r)/\($0.1)\" Target=\"\($0.2)\"/>"
+            }.joined() + "</Relationships>"
+        }
+        let group = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+        let mapping = "<p:clrMap accent1=\"accent1\" accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\" accent6=\"accent6\" bg1=\"lt1\" bg2=\"lt2\" folHlink=\"folHlink\" hlink=\"hlink\" tx1=\"dk1\" tx2=\"dk2\"/>"
+        let override = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+        let master = xml + "<p:sldMaster\(namespaces)><p:cSld><p:spTree>\(group)</p:spTree></p:cSld>\(mapping)<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rId1\"/></p:sldLayoutIdLst></p:sldMaster>"
+        let layout = xml + "<p:sldLayout\(namespaces) type=\"blank\" preserve=\"1\"><p:cSld name=\"Blank\"><p:spTree>\(group)</p:spTree></p:cSld>\(override)</p:sldLayout>"
+        let palette = [("dk1","000000"),("lt1","FFFFFF"),("dk2","243447"),("lt2","F2F2F2"),("accent1","2563EB"),("accent2","0D9488"),("accent3","D97706"),("accent4","7C3AED"),("accent5","DC2626"),("accent6","475569"),("hlink","0000FF"),("folHlink","800080")]
+        let colors = palette.map { "<a:\($0.0)><a:srgbClr val=\"\($0.1)\"/></a:\($0.0)>" }.joined()
+        let font = "<a:latin typeface=\"Arial\"/><a:ea typeface=\"\"/><a:cs typeface=\"\"/>"
+        let solid = "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+        let fills = String(repeating: solid, count: 3)
+        let strokes = [6350, 12700, 19050].map { "<a:ln w=\"\($0)\">\(solid)<a:prstDash val=\"solid\"/></a:ln>" }.joined()
+        let effects = String(repeating: "<a:effectStyle><a:effectLst/></a:effectStyle>", count: 3)
+        let theme = xml + "<a:theme xmlns:a=\"\(a)\" name=\"NPS\"><a:themeElements><a:clrScheme name=\"NPS\">\(colors)</a:clrScheme><a:fontScheme name=\"Arial\"><a:majorFont>\(font)</a:majorFont><a:minorFont>\(font)</a:minorFont></a:fontScheme><a:fmtScheme name=\"NPS\"><a:fillStyleLst>\(fills)</a:fillStyleLst><a:lnStyleLst>\(strokes)</a:lnStyleLst><a:effectStyleLst>\(effects)</a:effectStyleLst><a:bgFillStyleLst>\(fills)</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>"
+        var lines: [String] = []
+        for line in text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n") {
+            if line.isEmpty { lines.append(""); continue }
+            var rest = line[...]
+            while !rest.isEmpty {
+                let part = rest.prefix(68)
+                lines.append(String(part))
+                rest = rest.dropFirst(part.count)
+            }
+        }
+        if lines.isEmpty { lines = [""] }
+        var entries: [(String, String)] = [
+            ("_rels/.rels", relationships([("rId1","officeDocument","ppt/presentation.xml")])),
+            ("ppt/slideMasters/slideMaster1.xml", master),
+            ("ppt/slideMasters/_rels/slideMaster1.xml.rels", relationships([("rId1","slideLayout","../slideLayouts/slideLayout1.xml"),("rId2","theme","../theme/theme1.xml")])),
+            ("ppt/slideLayouts/slideLayout1.xml", layout),
+            ("ppt/slideLayouts/_rels/slideLayout1.xml.rels", relationships([("rId1","slideMaster","../slideMasters/slideMaster1.xml")])),
+            ("ppt/theme/theme1.xml", theme)
+        ]
+        var ids = ""
+        var presentationRels = [("rId1","slideMaster","slideMasters/slideMaster1.xml")]
+        var types = [
+            ("/ppt/presentation.xml","presentation.main"),
+            ("/ppt/slideMasters/slideMaster1.xml","slideMaster"),
+            ("/ppt/slideLayouts/slideLayout1.xml","slideLayout")
+        ].map { "<Override PartName=\"\($0.0)\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.\($0.1)+xml\"/>" }.joined()
+        types += "<Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>"
+        for (index, start) in stride(from: 0, to: lines.count, by: 12).enumerated() {
+            let n = index + 1
+            let paragraphs = lines[start..<min(start + 12, lines.count)].map { line in
+                "<a:p><a:r><a:rPr lang=\"ru-RU\" sz=\"2200\"><a:solidFill><a:srgbClr val=\"182230\"/></a:solidFill><a:latin typeface=\"Arial\"/></a:rPr><a:t>" + escape(line) + "</a:t></a:r></a:p>"
+            }.joined()
+            let shape = "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"OCR\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"457200\" y=\"457200\"/><a:ext cx=\"11277600\" cy=\"5943600\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/><a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"square\"><a:normAutofit/></a:bodyPr><a:lstStyle/>\(paragraphs)</p:txBody></p:sp>"
+            let slide = xml + "<p:sld\(namespaces)><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>\(group)\(shape)</p:spTree></p:cSld>\(override)</p:sld>"
+            entries.append(("ppt/slides/slide\(n).xml", slide))
+            entries.append(("ppt/slides/_rels/slide\(n).xml.rels", relationships([("rId1","slideLayout","../slideLayouts/slideLayout1.xml")])))
+            ids += "<p:sldId id=\"\(255+n)\" r:id=\"rId\(n+1)\"/>"
+            presentationRels.append(("rId\(n+1)","slide","slides/slide\(n).xml"))
+            types += "<Override PartName=\"/ppt/slides/slide\(n).xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>"
+        }
+        entries.append(("ppt/presentation.xml", xml + "<p:presentation\(namespaces)><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>\(ids)</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>"))
+        entries.append(("ppt/_rels/presentation.xml.rels", relationships(presentationRels)))
+        entries.append(("[Content_Types].xml", xml + "<Types xmlns=\"\(ctNS)\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>\(types)</Types>"))
+        return storedZip(entries)
+    }
+
+    private static func storedZip(_ entries: [(String, String)]) -> Data {
+        func u16(_ value: UInt16, _ output: inout Data) {
+            output.append(UInt8(truncatingIfNeeded: value))
+            output.append(UInt8(truncatingIfNeeded: value >> 8))
+        }
+        func u32(_ value: UInt32, _ output: inout Data) {
+            u16(UInt16(truncatingIfNeeded: value), &output)
+            u16(UInt16(truncatingIfNeeded: value >> 16), &output)
+        }
+        func crc32(_ data: Data) -> UInt32 {
+            var crc: UInt32 = 0xffffffff
+            for byte in data {
+                crc ^= UInt32(byte)
+                for _ in 0..<8 { crc = (crc >> 1) ^ ((crc & 1) == 1 ? 0xedb88320 : 0) }
+            }
+            return crc ^ 0xffffffff
+        }
+        var archive = Data()
+        var central = Data()
+        for (name, text) in entries {
+            let filename = Data(name.utf8)
+            let bytes = Data(text.utf8)
+            let checksum = crc32(bytes)
+            let size = UInt32(bytes.count)
+            let offset = UInt32(archive.count)
+            u32(0x04034b50, &archive)
+            for field in [20, 0, 0, 0, 33] as [UInt16] { u16(field, &archive) }
+            for field in [checksum, size, size] { u32(field, &archive) }
+            u16(UInt16(filename.count), &archive); u16(0, &archive)
+            archive.append(filename); archive.append(bytes)
+
+            u32(0x02014b50, &central)
+            for field in [20, 20, 0, 0, 0, 33] as [UInt16] { u16(field, &central) }
+            for field in [checksum, size, size] { u32(field, &central) }
+            u16(UInt16(filename.count), &central)
+            for _ in 0..<4 { u16(0, &central) }
+            u32(0, &central); u32(offset, &central)
+            central.append(filename)
+        }
+        let start = UInt32(archive.count)
+        let length = UInt32(central.count)
+        archive.append(central)
+        u32(0x06054b50, &archive)
+        u16(0, &archive); u16(0, &archive)
+        u16(UInt16(entries.count), &archive); u16(UInt16(entries.count), &archive)
+        u32(length, &archive); u32(start, &archive); u16(0, &archive)
+        return archive
+    }
+}
+
+struct OCRTextFile: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    let text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents,
+              let value = String(data: data, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        text = value
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+struct OCROfficeFile: FileDocument {
+    static var readableContentTypes: [UTType] { [OfficeTextExport.wordType, OfficeTextExport.excelType, OfficeTextExport.powerPointType] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        self.data = data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+struct TextSheet: View {
+    let original: String
+    let filename: String
+    let warning: String?
+    @State private var edited: String
+    @State private var exporting = false
+    @State private var exportFailed = false
+    @State private var exportingOffice = false
+    @State private var officeFile: OCROfficeFile?
+    @State private var officeType = OfficeTextExport.wordType
+    @State private var officeExtension = "docx"
+    @Environment(\.dismiss) private var dismiss
+
+    init(text: String, filename: String, warning: String?) {
+        original = text
+        self.filename = filename
+        self.warning = warning
+        _edited = State(initialValue: text)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                if let warning {
+                    Text(warning).font(.footnote).foregroundStyle(.orange)
+                }
+                Text(AppLanguage.text("ocr.edit.note"))
+                    .font(.footnote).foregroundStyle(.secondary)
+                TextEditor(text: $edited)
+                    .font(.body)
+                    .padding(4)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                HStack {
+                    Button(AppLanguage.text("adjust.reset")) { edited = original }
+                        .disabled(edited == original)
+                    Spacer()
+                    Button {
+                        exporting = true
+                    } label: {
+                        Label(AppLanguage.text("ocr.export.txt"), systemImage: "doc.badge.arrow.up")
+                    }
+                    .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Menu {
+                        Button("Word (.docx)") {
+                            officeType = OfficeTextExport.wordType
+                            officeExtension = "docx"
+                            officeFile = OCROfficeFile(data: OfficeTextExport.word(edited))
+                            exportingOffice = true
+                        }
+                        Button("Excel (.xlsx)") {
+                            officeType = OfficeTextExport.excelType
+                            officeExtension = "xlsx"
+                            officeFile = OCROfficeFile(data: OfficeTextExport.excel(edited))
+                            exportingOffice = true
+                        }
+                        Button("PowerPoint (.pptx)") {
+                            officeType = OfficeTextExport.powerPointType
+                            officeExtension = "pptx"
+                            guard edited.utf8.count <= 300_000 else { exportFailed = true; return }
+                            officeFile = OCROfficeFile(data: OfficeTextExport.powerPoint(edited))
+                            exportingOffice = true
+                        }
+                    } label: {
+                        Label(AppLanguage.text("export"), systemImage: "doc.text")
+                    }
+                    .disabled(edited.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .fileExporter(isPresented: $exportingOffice, document: officeFile,
+                                  contentType: officeType, defaultFilename: filename + "." + officeExtension) { result in
+                        officeFile = nil
+                        if case .failure = result { exportFailed = true }
+                    }
+                }
+            }
+            .padding()
             .navigationTitle(AppLanguage.text("recognize"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(AppLanguage.text("close")) { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
-                    Button { UIPasteboard.general.string = text } label: { Image(systemName: "doc.on.doc") }
+                    Button { UIPasteboard.general.string = edited } label: { Image(systemName: "doc.on.doc") }
                 }
-                ToolbarItem(placement: .primaryAction) { ShareLink(item: text) }
+                ToolbarItem(placement: .primaryAction) { ShareLink(item: edited) }
+            }
+            .fileExporter(isPresented: $exporting, document: OCRTextFile(text: edited),
+                          contentType: .plainText, defaultFilename: filename) { result in
+                if case .failure = result { exportFailed = true }
+            }
+            .alert(AppLanguage.text("ocr.export.fail"), isPresented: $exportFailed) {
+                Button(AppLanguage.text("alert.ok"), role: .cancel) {}
             }
         }
     }
@@ -3709,6 +5152,9 @@ func authenticate() async -> Bool {
 /// Замок: при уходе в фон экран с документами убирается до проверки.
 struct AppSettingsSheet: View {
     @Binding var selection: String
+    @AppStorage("searchablePDFOnSave") private var searchablePDFOnSave = true
+    @AppStorage("autoNameScans") private var autoNameScans = false
+    @AppStorage("splitBookSpread") private var splitBookSpread = false
     @Environment(\.dismiss) private var dismiss
 
     private let choices: [(String, String)] = [
@@ -3722,6 +5168,18 @@ struct AppSettingsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("PDF") {
+                    Toggle(AppLanguage.text("text.layer"), isOn: $searchablePDFOnSave)
+                    Toggle(AppLanguage.text("library.auto.name"), isOn: $autoNameScans)
+                        .disabled(!searchablePDFOnSave)
+                    Text(AppLanguage.text("library.auto.name.note"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Section(AppLanguage.text("book")) {
+                    Toggle(AppLanguage.text("book.spread"), isOn: $splitBookSpread)
+                    Text(AppLanguage.text("book.spread.note"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section(AppLanguage.text("language")) {
                     ForEach(choices, id: \.0) { code, title in
                         Button {
@@ -4133,11 +5591,17 @@ private struct DraftPageEdit: Codable, Equatable {
     let filter: Int
     let rectangularCrop: Bool?
     let highQuality: Bool?
+    let brightness: Double?
+    let contrast: Double?
+    let cleanupStrokes: [CleanupStroke]?
     init(_ page: Page) {
         quad = page.quad; turns = page.turns; zoom = Double(page.zoom)
         curved = page.curved; sharpen = page.sharpen; bends = page.bends; filter = page.filter.rawValue
         rectangularCrop = page.rectangularCrop
         highQuality = page.highQuality
+        brightness = page.brightness
+        contrast = page.contrast
+        cleanupStrokes = page.cleanupStrokes
     }
     func apply(to image: UIImage) -> Page? {
         guard quad.count == 4, bends.count == 4, zoom.isFinite,
@@ -4148,6 +5612,13 @@ private struct DraftPageEdit: Codable, Equatable {
         page.curved = curved; page.sharpen = sharpen; page.bends = bends; page.filter = filter
         page.rectangularCrop = rectangularCrop ?? false
         page.highQuality = highQuality ?? false
+        let b = brightness ?? 0, k = contrast ?? 1
+        page.brightness = b.isFinite ? min(0.25, max(-0.25, b)) : 0
+        page.contrast = k.isFinite ? min(1.5, max(0.7, k)) : 1
+        page.cleanupStrokes = (cleanupStrokes ?? []).filter { stroke in
+            stroke.width.isFinite && (0.006...0.10).contains(stroke.width) &&
+            stroke.points.allSatisfy { $0.x.isFinite && $0.y.isFinite && (0...1).contains($0.x) && (0...1).contains($0.y) }
+        }
         return page
     }
 }
@@ -4216,12 +5687,16 @@ private enum DraftPageStore {
 
 
 private enum ScanCaptureMode: Int, CaseIterable {
-    case document, book, highQuality
+    case document, book, highQuality, receipt, card, idCard, board
     var title: String {
         switch self {
         case .document: return AppLanguage.text("document")
         case .book: return AppLanguage.text("book")
         case .highQuality: return AppLanguage.text("scan.hq")
+        case .receipt: return AppLanguage.text("scan.receipt")
+        case .card: return AppLanguage.text("scan.card")
+        case .idCard: return AppLanguage.text("scan.id")
+        case .board: return AppLanguage.text("scan.board")
         }
     }
     var symbol: String {
@@ -4229,6 +5704,10 @@ private enum ScanCaptureMode: Int, CaseIterable {
         case .document: return "doc.text"
         case .book: return "book"
         case .highQuality: return "sparkles"
+        case .receipt: return "receipt"
+        case .card: return "person.text.rectangle"
+        case .idCard: return "person.crop.rectangle"
+        case .board: return "rectangle.and.pencil.and.ellipsis"
         }
     }
     var shortTitle: String { self == .highQuality ? "HQ" : title }

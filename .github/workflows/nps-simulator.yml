@@ -1,0 +1,177 @@
+name: NPS iPhone simulator smoke tests
+on:
+  push:
+    branches: [fix/camera-autocapture-stability]
+    paths: [App.swift, .github/workflows/nps-simulator.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nps-simulator
+  cancel-in-progress: true
+jobs:
+  simulator:
+    if: github.event.repository.visibility == 'public'
+    runs-on: macos-26
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build simulator app and test harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Smoke/NPS.app reports
+          python3 - <<'PY'
+          from pathlib import Path
+          s=Path('App.swift').read_text()
+          assert s.count('@main\nstruct ScannerApp: App') == 1
+          Path('Smoke/App.swift').write_text(s.replace('@main\nstruct ScannerApp: App','struct ScannerApp: App',1))
+          PY
+          cat > Smoke/Harness.swift <<'SWIFT'
+          import SwiftUI
+          import UIKit
+          import PDFKit
+
+          @main
+          struct NPSSmokeApp: App {
+              var body: some Scene {
+                  WindowGroup {
+                      RootView().task {
+                          if ProcessInfo.processInfo.arguments.contains("--nps-smoke") {
+                              await runSmoke()
+                          }
+                      }
+                  }
+              }
+
+              @MainActor
+              private func runSmoke() async {
+                  let root = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("NPS-Smoke")
+                  try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+                  var results: [String: Bool] = [:]
+                  defer {
+                      if let json = try? JSONSerialization.data(withJSONObject: results, options: [.prettyPrinted, .sortedKeys]) {
+                          try? json.write(to: root.appendingPathComponent("results.json"), options: .atomic)
+                      }
+                  }
+                  let image = UIGraphicsImageRenderer(size: CGSize(width: 900, height: 560)).image { context in
+                      UIColor.white.setFill()
+                      context.fill(CGRect(x: 0, y: 0, width: 900, height: 560))
+                      let attributes: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 56), .foregroundColor: UIColor.black]
+                      ("NPS TEST DOCUMENT" as NSString).draw(at: CGPoint(x: 40, y: 70), withAttributes: attributes)
+                      ("12345" as NSString).draw(at: CGPoint(x: 40, y: 200), withAttributes: attributes)
+                  }
+                  guard let jpeg = image.jpegData(compressionQuality: 0.95) else { results["fixture"] = false; return }
+                  let front = root.appendingPathComponent("front.jpg"), back = root.appendingPathComponent("back.jpg")
+                  do { try jpeg.write(to: front); try jpeg.write(to: back) }
+                  catch { results["fixture"] = false; return }
+                  results["fixture"] = true
+                  let normal = root.appendingPathComponent("normal.pdf")
+                  let pair = root.appendingPathComponent("paired.pdf")
+                  let normalCount = try? PDFFileBuilder.write(imageURLs: [front, back], to: normal, searchable: true)
+                  let pairCount = try? PDFFileBuilder.writeIDPair(imageURLs: [front, back], to: pair, searchable: true)
+                  results["multi_page_pdf"] = normalCount == 2 && PDFDocument(url: normal)?.pageCount == 2
+                  results["paired_id_pdf"] = pairCount == 2 && PDFDocument(url: pair)?.pageCount == 1
+                  results["ocr_text_layer"] = PDFDocument(url: normal)?.string?.contains("12345") == true
+                  if let pdf = PDFDocument(url: normal), let encrypted = pdf.dataRepresentation(options: [
+                      PDFDocumentWriteOption.userPasswordOption.rawValue: "Test-1234",
+                      PDFDocumentWriteOption.ownerPasswordOption.rawValue: "Owner-Test-5678"
+                  ]), let reopened = PDFDocument(data: encrypted) {
+                      results["password_pdf"] = reopened.isEncrypted && reopened.isLocked
+                          && !reopened.unlock(withPassword: "wrong") && reopened.unlock(withPassword: "Test-1234")
+                          && reopened.pageCount == 2
+                  } else { results["password_pdf"] = false }
+                  let text = "NPS & OCR\nТест документа\n12345\t67890"
+                  do {
+                      try OfficeTextExport.word(text).write(to: root.appendingPathComponent("sample.docx"))
+                      try OfficeTextExport.excel(text).write(to: root.appendingPathComponent("sample.xlsx"))
+                      try OfficeTextExport.powerPoint(text).write(to: root.appendingPathComponent("sample.pptx"))
+                      results["office_export_created"] = true
+                  } catch { results["office_export_created"] = false }
+              }
+          }
+          SWIFT
+          xcrun --sdk iphonesimulator swiftc \
+            -target arm64-apple-ios17.0-simulator \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -parse-as-library Smoke/App.swift Smoke/Harness.swift \
+            -o Smoke/NPS.app/NPS
+          cat > Smoke/NPS.app/Info.plist <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>NPS</string>
+          <key>CFBundleIdentifier</key><string>com.example.myscanner.smoke</string>
+          <key>CFBundleName</key><string>NPS</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleShortVersionString</key><string>1.2.1</string>
+          <key>CFBundleVersion</key><string>1</string>
+          <key>MinimumOSVersion</key><string>17.0</string>
+          <key>UIDeviceFamily</key><array><integer>1</integer></array>
+          <key>NSCameraUsageDescription</key><string>Scan documents</string>
+          <key>NSPhotoLibraryUsageDescription</key><string>Import documents</string>
+          <key>NSFaceIDUsageDescription</key><string>Unlock documents</string>
+          <key>UILaunchScreen</key><dict/>
+          </dict></plist>
+          PLIST
+          codesign --force --sign - Smoke/NPS.app
+      - name: Boot virtual iPhone and run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun simctl list devices available -j > reports/devices.json
+          DEVICE=$(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('reports/devices.json').read_text())['devices']
+          for runtime, devices in reversed(sorted(d.items())):
+              if 'iOS' not in runtime: continue
+              phones=[x for x in devices if x.get('isAvailable') and x['name'].startswith('iPhone')]
+              if phones:
+                  print(next((x['udid'] for x in phones if x['name']=='iPhone 15 Pro'), phones[0]['udid']))
+                  break
+          else: raise SystemExit('No available iPhone simulator')
+          PY
+          )
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE" || true
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" Smoke/NPS.app
+          xcrun simctl launch "$DEVICE" com.example.myscanner.smoke --nps-smoke | tee reports/launch.txt
+          DATA=$(xcrun simctl get_app_container "$DEVICE" com.example.myscanner.smoke data)
+          for n in $(seq 1 90); do
+            if test -s "$DATA/Library/Caches/NPS-Smoke/results.json"; then break; fi
+            sleep 2
+          done
+          xcrun simctl io "$DEVICE" screenshot reports/home.png || true
+          test -s "$DATA/Library/Caches/NPS-Smoke/results.json"
+          cp "$DATA/Library/Caches/NPS-Smoke/"* reports/
+          python3 - <<'PY'
+          import json, zipfile, xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=Path('reports')
+          results=json.loads((root/'results.json').read_text())
+          expected=['fixture','multi_page_pdf','paired_id_pdf','ocr_text_layer','password_pdf','office_export_created']
+          for ext, part in [('docx','word/document.xml'),('xlsx','xl/worksheets/sheet1.xml'),('pptx','ppt/slides/slide1.xml')]:
+              try:
+                  with zipfile.ZipFile(root/f'sample.{ext}') as z:
+                      assert z.testzip() is None
+                      assert part in z.namelist()
+                      for name in z.namelist():
+                          if name.endswith(('.xml','.rels')): ET.fromstring(z.read(name))
+                      assert '12345' in z.read(part).decode('utf-8')
+                  results[ext+'_package']=True
+              except Exception as e:
+                  print(ext,repr(e))
+                  results[ext+'_package']=False
+          print(json.dumps(results,indent=2))
+          (root/'results.json').write_text(json.dumps(results,indent=2))
+          assert all(results.get(k) is True for k in expected+['docx_package','xlsx_package','pptx_package'])
+          PY
+      - name: Upload synthetic test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: NPS-simulator-report
+          path: reports/
+          retention-days: 3
